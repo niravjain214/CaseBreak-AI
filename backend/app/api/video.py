@@ -27,6 +27,9 @@ from app.services.video_service import enqueue_video_job, validate_rtsp_url
 
 router = APIRouter(prefix="/cases/{case_id}/video", tags=["video"])
 
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+
 
 class RtspStreamRequest(BaseModel):
     camera_name: str = Field(min_length=1, max_length=255)
@@ -48,10 +51,16 @@ async def upload_video(
     db: Session = Depends(get_db),
 ):
     case = require_case_access(case_id, user, db, write=True)
-    case.context_outdated = True
-    raw_bytes = await file.read()
-    sha256_hash = hashlib.sha256(raw_bytes).hexdigest()
     safe_name = _safe_filename(file.filename or "video.mp4")
+    if Path(safe_name).suffix.lower() not in ALLOWED_VIDEO_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Unsupported video format; use mp4, mov, avi, mkv, or webm")
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty video upload")
+    if len(raw_bytes) > MAX_VIDEO_BYTES:
+        raise HTTPException(status_code=413, detail="Video exceeds 100 MB upload limit")
+    case.context_outdated = True
+    sha256_hash = hashlib.sha256(raw_bytes).hexdigest()
     ev_id = str(uuid.uuid4())
 
     originals_dir = Path(settings.upload_dir) / "originals" / case_id

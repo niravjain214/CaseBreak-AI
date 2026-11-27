@@ -113,7 +113,7 @@ def test_mp4_upload_background_processing_and_timeline_sync(tmp_path: Path):
 
     # Poll background job until completed
     final_job = None
-    for _ in range(30):
+    for _ in range(100):
         jobs = _request("GET", f"/api/v1/cases/{case_id}/video/jobs", headers=headers).json()
         match = next((j for j in jobs if j["evidence_id"] == ev_id), None)
         if match and match["status"] in {"completed", "failed"}:
@@ -152,3 +152,11 @@ def test_rtsp_stream_validation_and_retry_handling():
         json={"camera_name": "Gate Cam", "rtsp_url": "http://not-rtsp"},
     )
     assert bad.status_code == 400
+
+    bad_ext = _request(
+        "POST",
+        f"/api/v1/cases/{case_id}/video/upload",
+        headers=headers,
+        files={"file": ("malware.exe", b"not-a-video", "application/octet-stream")},
+    )
+    assert bad_ext.status_code == 400

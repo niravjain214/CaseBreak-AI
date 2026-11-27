@@ -189,6 +189,46 @@ def detect_evidence_gaps(db: Session, case_id: str) -> list[dict]:
     return gaps
 
 
+def _synthesize_ecl_guidance(
+    hypothesis: str,
+    supporting: list[dict],
+    conflicts: list[dict],
+    gaps: list[dict],
+) -> tuple[list[str], list[str]]:
+    """Generate neutral alternative explanations and next checks via Gemini with safe fallback."""
+    default_alts = [
+        "Recorded activity may represent an authorized or rescheduled operational transfer not yet reflected in the filing.",
+        "Timestamp differences across independent logs and video feeds may result from uncalibrated clock offsets.",
+    ]
+    default_checks = [
+        "Verify camera clock offsets against an authoritative NTP or access-control time source.",
+        "Confirm any Unverified or Disputed human annotations with independent shift/badge logs.",
+    ]
+    if gaps:
+        default_checks.append(f"Resolve {len(gaps)} identified evidence gap(s) before concluding.")
+
+    prompt = (
+        "Given an investigation hypothesis, potential conflicts, and evidence gaps, respond with JSON keys "
+        "'alternative_explanations' (2-3 neutral, non-accusatory strings) and 'recommended_next_checks' "
+        "(2-3 concrete verification steps). NEVER infer guilt or criminal intent.\n"
+        f"Hypothesis: {hypothesis}\n"
+        f"Supporting count: {len(supporting)}\n"
+        f"Conflicts: {[c['summary'] for c in conflicts[:4]]}\n"
+        f"Gaps: {[g['title'] for g in gaps[:4]]}"
+    )
+    raw = generate_gemini_text(prompt, models=REASONING_GEMINI_MODELS)
+    if raw:
+        try:
+            parsed = json.loads(raw.strip("`json").strip("`"))
+            alts = [str(x).strip() for x in parsed.get("alternative_explanations", []) if str(x).strip()]
+            checks = [str(x).strip() for x in parsed.get("recommended_next_checks", []) if str(x).strip()]
+            if alts and checks:
+                return alts[:4], checks[:4]
+        except Exception:
+            pass
+    return default_alts, default_checks
+
+
 def run_evidence_challenge_loop(
     db: Session, case_id: str, hypothesis_text: str, actor_id: str
 ) -> dict:
@@ -292,16 +332,9 @@ def run_evidence_challenge_loop(
             }
         )
 
-    alternative_explanations = [
-        "Recorded activity may represent an authorized or rescheduled operational transfer not yet reflected in the filing.",
-        "Timestamp differences across independent logs and video feeds may result from uncalibrated clock offsets.",
-    ]
-    recommended_next_checks = [
-        "Verify camera clock offsets against an authoritative NTP or access-control time source.",
-        "Confirm any Unverified or Disputed human annotations with independent shift/badge logs.",
-    ]
-    if gaps:
-        recommended_next_checks.append(f"Resolve {len(gaps)} identified evidence gap(s) before concluding.")
+    alternative_explanations, recommended_next_checks = _synthesize_ecl_guidance(
+        hypothesis_text, supporting_evidence, potential_conflicts, gaps
+    )
 
     # Versioned storage
     last_ver = (
