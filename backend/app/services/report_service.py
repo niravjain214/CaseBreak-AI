@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+from xml.sax.saxutils import escape
+from reportlab.lib import styles
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
@@ -17,6 +19,14 @@ from app.models.entities import (
     TrackObservation,
 )
 from app.services.seed import record_audit
+
+def safe_pdf_text(value, fallback="Not provided"):
+    """Escape dynamic text before inserting it into a ReportLab Paragraph."""
+    if value is None or value == "":
+        return escape(fallback)
+    return escape(str(value))
+
+
 
 
 def build_report_summary(db: Session, case: Case) -> dict:
@@ -117,9 +127,12 @@ def generate_case_pdf(db: Session, case: Case, actor_id: str) -> bytes:
     doc = SimpleDocTemplate(buf, pagesize=letter, title=f"CASEBREAK AI - {case.code}")
     styles = getSampleStyleSheet()
     story = [
-        Paragraph(f"CASEBREAK AI Investigation Brief: {case.code}", styles["Title"]),
-        Paragraph(f"{case.title} (Status: {case.status})", styles["Heading2"]),
-        Paragraph(case.description or "No case description provided.", styles["BodyText"]),
+            Paragraph(f"CASEBREAK AI Investigation Brief: {safe_pdf_text(case.code)}", styles["Title"]),
+    Paragraph(
+        f"{safe_pdf_text(case.title)} (Status: {safe_pdf_text(case.status)})",
+        styles["Heading2"],
+    ),
+    Paragraph(safe_pdf_text(case.description), styles["BodyText"]),
         Spacer(1, 10),
         Paragraph(
             f"Context Outdated by New Evidence: {'Yes' if summary['case']['context_outdated'] else 'No'}",
@@ -132,7 +145,10 @@ def generate_case_pdf(db: Session, case: Case, actor_id: str) -> bytes:
     for ev in summary["evidence"]:
         story.append(
             Paragraph(
-                f"• <b>{ev['filename']}</b> ({ev['media_type']}) | SHA-256: {ev['sha256_hash'][:16]}... — {ev['summary']}",
+                f"- <b>{safe_pdf_text(ev['filename'])}</b> "
+                f"({safe_pdf_text(ev['media_type'])}) | "
+                f"SHA-256: {safe_pdf_text(ev['sha256_hash'][:16])}... "
+                f"- {safe_pdf_text(ev['summary'])}",
                 styles["BodyText"],
             )
         )
@@ -142,17 +158,21 @@ def generate_case_pdf(db: Session, case: Case, actor_id: str) -> bytes:
     for tl in summary["timeline"]:
         story.append(
             Paragraph(
-                f"• <b>{tl['event_time']}</b> — {tl['title']} [Source: {tl['source_ref']}]",
-                styles["BodyText"],
-            )
+            f"- <b>{safe_pdf_text(tl['event_time'])}</b> "
+            f"- {safe_pdf_text(tl['title'])} "
+            f"[Source: {safe_pdf_text(tl['source_ref'])}]",
+            styles["BodyText"],
         )
+    )
 
     story.append(Spacer(1, 10))
     story.append(Paragraph("Video Observations", styles["Heading3"]))
     for vo in summary["video_observations"]:
         story.append(
             Paragraph(
-                f"• <b>{vo['time_range']}</b> — {vo['summary']} [Evidence ID: {vo['evidence_id']}]",
+                f"- <b>{safe_pdf_text(vo['time_range'])}</b> "
+                f"- {safe_pdf_text(vo['summary'])} "
+                f"[Evidence ID: {safe_pdf_text(vo['evidence_id'])}]",
                 styles["BodyText"],
             )
         )
@@ -161,16 +181,29 @@ def generate_case_pdf(db: Session, case: Case, actor_id: str) -> bytes:
     story.append(Paragraph("Immutable AI Findings & Human Review Decisions", styles["Heading3"]))
     for f in summary["findings"]:
         hd = f["human_decision"]
-        hd_text = (
-            f"Human Decision: <b>{hd['decision']}</b>"
-            + (f" (Edited: {hd['edited_summary']})" if hd["edited_summary"] else "")
-            + (f" — Note: {hd['note']}" if hd["note"] else "")
-            if hd
-            else "Human Decision: Pending Review"
-        )
+        if hd:
+            hd_text = (
+                f"Human Decision: <b>{safe_pdf_text(hd['decision'])}</b>"
+                + (
+                    f" (Edited: {safe_pdf_text(hd['edited_summary'])})"
+                    if hd["edited_summary"]
+                    else ""
+                )
+                + (
+                    f" - Note: {safe_pdf_text(hd['note'])}"
+                    if hd["note"]
+                    else ""
+                )
+            )
+        else:
+            hd_text = "Human Decision: Pending Review"
+
         story.append(
             Paragraph(
-                f"• <b>[AI Original]</b> {f['original_title']}: {f['original_description']}<br/>{hd_text}",
+                f"- <b>[AI Original]</b> "
+                f"{safe_pdf_text(f['original_title'])}: "
+                f"{safe_pdf_text(f['original_description'])}<br/>"
+                f"{hd_text}",
                 styles["BodyText"],
             )
         )
