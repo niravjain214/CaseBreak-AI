@@ -1,10 +1,13 @@
 import json
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, require_case_access, require_roles
 from app.models.entities import Evidence, RedactionJob, User, VideoAnnotation
@@ -138,7 +141,38 @@ def review_redaction(
         details=f"review_status={payload.review_status};note={payload.note}",
     )
     db.commit()
-    return {"job_id": job.id, "review_status": job.review_status, "reviewed_by": user.id}
+    return {
+        "job_id": job.id,
+        "review_status": job.review_status,
+        "reviewed_by": user.id,
+    }
+
+
+@router.get("/redactions/{job_id}/download")
+def download_redacted_output(
+    case_id: str,
+    job_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_case_access(case_id, user, db)
+    job = (
+        db.query(RedactionJob)
+        .filter(RedactionJob.id == job_id, RedactionJob.case_id == case_id)
+        .first()
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="Redaction job not found")
+    if job.status != "completed" or not job.output_path:
+        raise HTTPException(status_code=409, detail="Redacted output is not ready yet")
+
+    out_file = Path(job.output_path).resolve()
+    upload_root = Path(settings.upload_dir).resolve()
+    if not out_file.is_relative_to(upload_root) or not out_file.exists():
+        raise HTTPException(status_code=404, detail="Redacted output file not found")
+
+    media_type = "video/mp4" if out_file.suffix.lower() == ".mp4" else "application/json"
+    return FileResponse(path=str(out_file), media_type=media_type, filename=out_file.name)
 
 
 @router.get("/{evidence_id}/annotations")

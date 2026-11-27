@@ -3,8 +3,9 @@ import {
   ArrowLeft,
   Bot,
   Briefcase,
+  Clock,
   FileBarChart2,
-  FolderLock,
+  FileText,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -14,43 +15,45 @@ import {
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Dock } from "@/components/ui/dock-two";
 import { ErrorBanner } from "@/components/StatusStates";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { CaseItem } from "@/types/casebreak";
 
-export type MainRoute =
-  | "dashboard"
-  | "cases"
-  | "vault"
+export type MainRoute = "dashboard" | "cases";
+
+export type CaseTab =
+  | "overview"
+  | "evidence"
+  | "timeline"
   | "intelligence"
   | "ecl"
   | "assistant"
   | "reports";
-
-export type CaseTab = "overview" | "evidence" | "timeline" | "intelligence" | "ecl";
 
 const NAV_ITEMS: {
   id: MainRoute;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "cases", label: "Investigation Cases", icon: Briefcase },
-    { id: "vault", label: "Evidence Vault", icon: FolderLock },
-    { id: "intelligence", label: "Evidence Intelligence", icon: Sparkles },
-    { id: "ecl", label: "Evidence Challenge Loop", icon: Scale },
-    { id: "assistant", label: "AI Assistant", icon: Bot },
-    { id: "reports", label: "Reports", icon: FileBarChart2 },
-  ];
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "cases", label: "Investigation Cases", icon: Briefcase },
+];
 
-const CASE_TABS: { id: CaseTab; label: string }[] = [
-  { id: "overview", label: "Case Overview" },
-  { id: "evidence", label: "Case Evidence" },
-  { id: "timeline", label: "Case Timeline" },
-  { id: "intelligence", label: "Intelligence" },
-  { id: "ecl", label: "Evidence Challenge Loop" },
+const CASE_TABS: {
+  id: CaseTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "overview", label: "Case Overview", icon: LayoutDashboard },
+  { id: "evidence", label: "Case Evidence", icon: FileText },
+  { id: "timeline", label: "Case Timeline", icon: Clock },
+  { id: "intelligence", label: "Intelligence", icon: Sparkles },
+  { id: "ecl", label: "Evidence Challenge Loop", icon: Scale },
+  { id: "assistant", label: "AI Assistant", icon: Bot },
+  { id: "reports", label: "Reports", icon: FileBarChart2 },
 ];
 
 export function AppShell({
@@ -266,8 +269,8 @@ export function AppShell({
                   className={cn(
                     "rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all sm:text-sm",
                     caseTab === tab.id
-                      ? "bg-[var(--cb-primary)] text-[var(--cb-primary-fg)] shadow-sm"
-                      : "text-[var(--cb-text-muted)] hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-accent-fg)]"
+                      ? "bg-[#4B315E] text-white shadow-sm"
+                      : "text-[var(--cb-text-muted)] hover:bg-[#4B315E]/10 hover:text-[#4B315E]"
                   )}
                 >
                   {tab.label}
@@ -277,7 +280,7 @@ export function AppShell({
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-28">
           {error && (
             <div className="mb-5">
               <ErrorBanner message={error} onDismiss={clearError} />
@@ -285,6 +288,33 @@ export function AppShell({
           )}
           {children}
         </main>
+
+        <div className="sticky bottom-3 z-30 mt-auto px-4">
+          <Dock
+            items={
+              activeCase
+                ? [
+                    {
+                      icon: ArrowLeft,
+                      label: "All Cases",
+                      onClick: () => onNavigate("cases"),
+                    },
+                    ...CASE_TABS.map((tab) => ({
+                      icon: tab.icon,
+                      label: tab.label,
+                      active: caseTab === tab.id,
+                      onClick: () => onSelectCaseTab(tab.id),
+                    })),
+                  ]
+                : NAV_ITEMS.map((item) => ({
+                    icon: item.icon,
+                    label: item.label,
+                    active: route === item.id,
+                    onClick: () => onNavigate(item.id),
+                  }))
+            }
+          />
+        </div>
       </div>
     </div>
   );

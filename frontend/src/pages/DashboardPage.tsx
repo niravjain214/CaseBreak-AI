@@ -1,12 +1,4 @@
-import {
-  ArrowRight,
-  Bot,
-  Briefcase,
-  FileBarChart2,
-  FolderLock,
-  Scale,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAppStore } from "@/lib/store";
@@ -23,49 +15,9 @@ const WORKSPACE_SHORTCUTS: {
     route: "cases",
     title: "Investigation Cases",
     description:
-      "Create new cases, browse existing case files, and open an investigation workspace.",
+      "Create new cases, browse existing case files, and open each case's Evidence, Timeline, Intelligence, ECL, AI Assistant, and Reports.",
     cta: "Open Cases",
     icon: Briefcase,
-  },
-  {
-    route: "vault",
-    title: "Evidence Vault",
-    description:
-      "Upload PDFs, documents, spreadsheets, images, and videos for automated extraction.",
-    cta: "Open Vault",
-    icon: FolderLock,
-  },
-  {
-    route: "intelligence",
-    title: "Evidence Intelligence",
-    description:
-      "View extracted people, locations, dates, and cross-document connections.",
-    cta: "View Intelligence",
-    icon: Sparkles,
-  },
-  {
-    route: "ecl",
-    title: "Evidence Challenge Loop",
-    description:
-      "Compare hypotheses against uploaded records and review findings.",
-    cta: "Open Challenge Loop",
-    icon: Scale,
-  },
-  {
-    route: "assistant",
-    title: "AI Assistant",
-    description:
-      "Ask questions about your case records with cited document and timestamp references.",
-    cta: "Ask Assistant",
-    icon: Bot,
-  },
-  {
-    route: "reports",
-    title: "Reports",
-    description:
-      "Preview and export structured investigation briefs in PDF or Markdown format.",
-    cta: "Open Reports",
-    icon: FileBarChart2,
   },
 ];
 

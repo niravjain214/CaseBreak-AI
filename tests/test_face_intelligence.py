@@ -104,6 +104,13 @@ def test_face_redaction_review_annotations_and_audit():
     assert job["metadata"]["original_preserved"] is True
     assert job["metadata"]["original_sha256"] == expected_sha
 
+    # Download redacted derivative over HTTP
+    dl = _request(
+        "GET", f"/api/v1/cases/{case_id}/video/redactions/{job_id}/download", headers=headers
+    )
+    assert dl.status_code == 200
+    assert len(dl.content) > 0
+
     # Original file remains untouched
     upload_root = Path(settings.upload_dir)
     originals = list((upload_root / "originals" / case_id).glob(f"{ev_id}_*"))

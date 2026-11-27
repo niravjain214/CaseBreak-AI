@@ -7,9 +7,9 @@ import { CaseOverviewPage } from "@/pages/CaseOverviewPage";
 import { CasesPage } from "@/pages/CasesPage";
 import { CaseTimelinePage } from "@/pages/CaseTimelinePage";
 import { DashboardPage } from "@/pages/DashboardPage";
-import { CaseEclPage, EclPage } from "@/pages/EclPages";
-import { CaseEvidencePage, EvidenceVaultPage } from "@/pages/EvidencePages";
-import { CaseIntelligencePage, EvidenceIntelligencePage } from "@/pages/IntelligencePages";
+import { CaseEclPage } from "@/pages/EclPages";
+import { CaseEvidencePage } from "@/pages/EvidencePages";
+import { CaseIntelligencePage } from "@/pages/IntelligencePages";
 import { LoginPage } from "@/pages/LoginPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 
@@ -19,16 +19,16 @@ interface NavState {
   caseTab: CaseTab;
 }
 
-const VALID_ROUTES: MainRoute[] = [
-  "dashboard",
-  "cases",
-  "vault",
+const VALID_ROUTES: MainRoute[] = ["dashboard", "cases"];
+const VALID_TABS: CaseTab[] = [
+  "overview",
+  "evidence",
+  "timeline",
   "intelligence",
   "ecl",
   "assistant",
   "reports",
 ];
-const VALID_TABS: CaseTab[] = ["overview", "evidence", "timeline", "intelligence", "ecl"];
 
 function parseHash(): NavState {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -100,6 +100,12 @@ function CasebreakRouter() {
       case "ecl":
         content = <CaseEclPage caseId={activeCase.id} />;
         break;
+      case "assistant":
+        content = <AssistantPage scopedCaseId={activeCase.id} />;
+        break;
+      case "reports":
+        content = <ReportsPage scopedCaseId={activeCase.id} />;
+        break;
       default:
         content = (
           <CaseOverviewPage
@@ -112,21 +118,6 @@ function CasebreakRouter() {
     switch (nav.route) {
       case "cases":
         content = <CasesPage onOpenCase={openCase} />;
-        break;
-      case "vault":
-        content = <EvidenceVaultPage />;
-        break;
-      case "intelligence":
-        content = <EvidenceIntelligencePage />;
-        break;
-      case "ecl":
-        content = <EclPage />;
-        break;
-      case "assistant":
-        content = <AssistantPage />;
-        break;
-      case "reports":
-        content = <ReportsPage />;
         break;
       default:
         content = <DashboardPage onOpenCase={openCase} onNavigate={navigateMain} />;

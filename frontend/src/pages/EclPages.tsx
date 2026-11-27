@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyState } from "@/components/StatusStates";
+import { tryApiPost } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 import type { ChallengeFinding } from "@/types/casebreak";
 
@@ -58,6 +59,7 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
   const targetCaseId = scopedCaseId ?? cases[0]?.id ?? "";
   const [hypothesis, setHypothesis] = useState("");
   const [runs, setRuns] = useState<LocalEclRun[]>([]);
+  const [running, setRunning] = useState(false);
 
   const visible = findings.filter((f) => {
     const matchCase = scopedCaseId ? f.caseId === scopedCaseId : true;
@@ -68,16 +70,53 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
   const toggleExpand = (id: string) =>
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
 
-  const handleRunEcl = (e: React.FormEvent) => {
+  const handleRunEcl = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hypothesis.trim() || !targetCaseId) return;
+    const trimmed = hypothesis.trim();
+    if (!trimmed || !targetCaseId || running) return;
+    setRunning(true);
+
+    const apiRes = await tryApiPost<{
+      version: number;
+      hypothesis: string;
+      supporting_evidence: { summary: string; source_references?: string[] }[];
+      potential_conflicts: { summary: string; source_references?: string[] }[];
+      unknown_information: { title: string; description: string }[];
+      alternative_explanations: string[];
+      recommended_next_checks: string[];
+    }>(`/cases/${targetCaseId}/ecl/run`, { hypothesis: trimmed });
+
+    if (apiRes) {
+      setRuns((prev) => [
+        {
+          version: apiRes.version,
+          hypothesis: apiRes.hypothesis,
+          supporting: apiRes.supporting_evidence.map((s) => ({
+            summary: s.summary,
+            refs: s.source_references ?? [],
+          })),
+          conflicts: apiRes.potential_conflicts.map((c) => ({
+            summary: c.summary,
+            refs: c.source_references ?? [],
+          })),
+          unknowns: apiRes.unknown_information.map((g) => `${g.title}: ${g.description}`),
+          alternatives: apiRes.alternative_explanations,
+          nextChecks: apiRes.recommended_next_checks,
+        },
+        ...prev,
+      ]);
+      setHypothesis("");
+      setRunning(false);
+      return;
+    }
+
     const caseEv = evidence.filter((ev) => ev.caseId === targetCaseId);
     const caseAnns = annotations.filter((a) => caseEv.some((ev) => ev.id === a.evidenceId));
     const unverifiedAnns = caseAnns.filter((a) => a.verificationStatus !== "Verified");
 
     const nextRun: LocalEclRun = {
       version: runs.length + 1,
-      hypothesis: hypothesis.trim(),
+      hypothesis: trimmed,
       supporting: caseEv.slice(0, 2).map((ev) => ({
         summary: `${ev.filename}: ${ev.extractedSummary}`,
         refs: [ev.filename],
@@ -102,6 +141,7 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
     };
     setRuns((prev) => [nextRun, ...prev]);
     setHypothesis("");
+    setRunning(false);
   };
 
   const latestRun = runs[0] ?? null;
@@ -149,8 +189,8 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
               onChange={(e) => setHypothesis(e.target.value)}
               className="min-w-[240px] flex-1"
             />
-            <Button type="submit" disabled={!targetCaseId}>
-              Run Evidence Challenge
+            <Button type="submit" disabled={!targetCaseId || running}>
+              {running ? "Running Challenge..." : "Run Evidence Challenge"}
             </Button>
           </form>
 
