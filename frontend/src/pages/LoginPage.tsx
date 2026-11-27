@@ -4,6 +4,7 @@ import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { apiFetch } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 declare global {
@@ -22,7 +23,7 @@ declare global {
   }
 }
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "";
+const ENV_GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "";
 
 function GoogleMark() {
   return (
@@ -56,15 +57,23 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [googleClientId, setGoogleClientId] = useState(ENV_GOOGLE_CLIENT_ID);
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !googleBtnRef.current) return;
+    if (googleClientId) return;
+    void apiFetch<{ google_client_id?: string }>("/auth/config").then((cfg) => {
+      if (cfg?.google_client_id) setGoogleClientId(cfg.google_client_id);
+    });
+  }, [googleClientId]);
+
+  useEffect(() => {
+    if (!googleClientId || !googleBtnRef.current) return;
     const render = () => {
       const gsi = window.google?.accounts?.id;
       if (!gsi || !googleBtnRef.current) return false;
       gsi.initialize({
-        client_id: GOOGLE_CLIENT_ID,
+        client_id: googleClientId,
         callback: async (resp) => {
           if (!resp.credential) return;
           setErrorMsg(null);
@@ -91,7 +100,7 @@ export function LoginPage() {
       }, 250);
       return () => window.clearInterval(timer);
     }
-  }, [loginWithGoogle]);
+  }, [googleClientId, loginWithGoogle]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -192,7 +201,7 @@ export function LoginPage() {
               </div>
             )}
 
-            {GOOGLE_CLIENT_ID ? (
+            {googleClientId ? (
               <div ref={googleBtnRef} className="flex min-h-[42px] justify-center" />
             ) : (
               <button

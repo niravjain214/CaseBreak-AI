@@ -109,3 +109,8 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
     return UserOut.model_validate(user)
+
+
+@router.get("/config")
+def auth_config():
+    return {"google_client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip()}
