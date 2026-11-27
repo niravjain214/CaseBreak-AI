@@ -32,12 +32,12 @@ interface LocalEclRun {
 
 function getKindMeta(kind: ChallengeFinding["kind"]) {
   if (kind === "contradiction") {
-    return { label: "Contradiction", variant: "terracotta" as const };
+    return { label: "Conflicting Information", variant: "terracotta" as const };
   }
   if (kind === "corroboration") {
-    return { label: "Corroboration", variant: "sage" as const };
+    return { label: "Supporting Evidence", variant: "sage" as const };
   }
-  return { label: "Evidence Gap", variant: "lavender" as const };
+  return { label: "Missing Information", variant: "lavender" as const };
 }
 
 function getReviewBadge(status: ChallengeFinding["status"]) {
@@ -163,10 +163,10 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
           className="w-full sm:w-52"
           aria-label="Filter ECL findings"
         >
-          <option value="all">All Findings</option>
-          <option value="corroboration">Corroboration</option>
-          <option value="contradiction">Contradiction</option>
-          <option value="gap">Evidence Gap</option>
+          <option value="all">All Results</option>
+          <option value="corroboration">Supporting Evidence</option>
+          <option value="contradiction">Conflicting Information</option>
+          <option value="gap">Missing Information</option>
         </Select>
       </div>
 
@@ -270,7 +270,7 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
       {visible.length === 0 ? (
         <EmptyState
           title="No findings match this filter"
-          description="Select All Findings or upload additional case records to compare."
+          description="Select All Results or upload additional case records to compare."
         />
       ) : (
         <div className="space-y-4">

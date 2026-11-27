@@ -24,9 +24,9 @@ function formatCaseStatus(status: CaseStatus) {
 }
 
 function formatFindingBadge(kind: "contradiction" | "corroboration" | "gap") {
-  if (kind === "contradiction") return { label: "Contradiction", variant: "terracotta" as const };
-  if (kind === "corroboration") return { label: "Corroboration", variant: "sage" as const };
-  return { label: "Evidence Gap", variant: "lavender" as const };
+  if (kind === "contradiction") return { label: "Conflicting Information", variant: "terracotta" as const };
+  if (kind === "corroboration") return { label: "Supporting Evidence", variant: "sage" as const };
+  return { label: "Missing Information", variant: "lavender" as const };
 }
 
 export function CaseOverviewPage({

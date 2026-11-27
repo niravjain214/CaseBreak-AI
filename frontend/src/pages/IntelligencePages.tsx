@@ -229,10 +229,10 @@ function IntelligenceWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
                       }
                     >
                       {rel.kind === "contradiction"
-                        ? "Contradiction"
+                        ? "Conflicting Information"
                         : rel.kind === "corroboration"
-                          ? "Corroboration"
-                          : "Evidence Gap"}
+                          ? "Supporting Evidence"
+                          : "Missing Information"}
                     </Badge>
                   </div>
                   <p className="text-[#817C83]">{rel.description}</p>

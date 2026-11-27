@@ -78,14 +78,17 @@ export function AppShell({
     clearError,
   } = useAppStore();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
-  const openAlertsCount =
-    findings.filter((f) => f.status === "open").length +
-    evidence.filter((e) => e.status === "processing" || e.status === "queued").length;
+  const openFindings = findings.filter((f) => f.status === "open");
+  const activeUploads = evidence.filter(
+    (e) => e.status === "processing" || e.status === "queued"
+  );
+  const openAlertsCount = openFindings.length + activeUploads.length;
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--cb-bg)] text-[var(--cb-text)] transition-colors duration-150">
-      <header className="sticky top-0 z-30 border-b border-[var(--cb-border)] bg-[var(--cb-surface)]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-[var(--cb-border)] bg-[var(--cb-surface)] shadow-xs">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex items-center gap-4">
             <button
@@ -135,20 +138,80 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigate("cases")}
-              title={`${openAlertsCount} open review or processing item(s)`}
-              className="relative rounded-lg border border-[var(--cb-border)] bg-[var(--cb-surface)] p-1.5 text-[var(--cb-text-muted)] transition-colors hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-primary)]"
-              aria-label="Notifications"
-            >
-              <Bell className="h-4 w-4" />
-              {openAlertsCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--cb-primary)] px-1 text-[10px] font-bold text-[var(--cb-primary-fg)]">
-                  {openAlertsCount}
-                </span>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                title={`${openAlertsCount} open review or processing item(s)`}
+                className="relative rounded-lg border border-[var(--cb-border)] bg-[var(--cb-surface)] p-1.5 text-[var(--cb-text-muted)] transition-colors hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-primary)]"
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+              >
+                <Bell className="h-4 w-4" />
+                {openAlertsCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--cb-primary)] px-1 text-[10px] font-bold text-[var(--cb-primary-fg)]">
+                    {openAlertsCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl border border-[var(--cb-border)] bg-[var(--cb-surface)] p-3 shadow-lg">
+                  <div className="mb-2 flex items-center justify-between border-b border-[var(--cb-border)] pb-2">
+                    <span className="text-xs font-semibold text-[var(--cb-primary)]">
+                      Notifications ({openAlertsCount})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs text-[var(--cb-text-muted)] hover:text-[var(--cb-text)]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {openAlertsCount === 0 ? (
+                    <p className="py-3 text-center text-xs text-[var(--cb-text-muted)]">
+                      No pending reviews or active uploads.
+                    </p>
+                  ) : (
+                    <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                      {openFindings.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            window.location.hash = `#/cases/${f.caseId}/ecl`;
+                            setNotifOpen(false);
+                          }}
+                          className="w-full rounded-lg border border-[var(--cb-border)] bg-[var(--cb-surface-tint)] px-3 py-2 text-left transition-colors hover:bg-[var(--cb-accent-bg)]"
+                        >
+                          <div className="text-xs font-semibold text-[var(--cb-primary)]">
+                            Pending Review · {f.kind}
+                          </div>
+                          <div className="truncate text-xs text-[var(--cb-text)]">{f.title}</div>
+                        </button>
+                      ))}
+                      {activeUploads.map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() => {
+                            window.location.hash = `#/cases/${ev.caseId}/evidence`;
+                            setNotifOpen(false);
+                          }}
+                          className="w-full rounded-lg border border-[var(--cb-border)] bg-[var(--cb-surface-tint)] px-3 py-2 text-left transition-colors hover:bg-[var(--cb-accent-bg)]"
+                        >
+                          <div className="text-xs font-semibold text-[var(--cb-primary)]">
+                            Evidence {ev.status}
+                          </div>
+                          <div className="truncate text-xs text-[var(--cb-text)]">{ev.filename}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
-            </button>
+            </div>
 
             <ThemeSwitcher />
 
@@ -235,54 +298,55 @@ export function AppShell({
           </div>
         )}
 
-        {activeCase && (
-          <div className="border-t border-[var(--cb-border)] bg-[var(--cb-surface-tint)]">
-            <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-2 sm:px-6">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => onNavigate("cases")}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[var(--cb-primary)] hover:bg-[var(--cb-accent-bg)]"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  My Cases
-                </button>
-                <span className="text-[var(--cb-border)]">/</span>
-                <span className="rounded bg-[var(--cb-accent-strong)] px-2 py-0.5 font-semibold text-[var(--cb-primary)]">
-                  {activeCase.code}
-                </span>
-                <span className="truncate font-semibold text-[var(--cb-text)]">
-                  {activeCase.title}
-                </span>
-              </div>
+      </header>
 
-              <div
-                className="flex gap-1 overflow-x-auto pb-0.5"
-                role="tablist"
-                aria-label="Case workspace"
+      {activeCase && (
+        <div className="border-b border-[var(--cb-border)] bg-[var(--cb-surface-tint)]">
+          <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-2 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => onNavigate("cases")}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[var(--cb-primary)] hover:bg-[var(--cb-accent-bg)]"
               >
-                {CASE_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={caseTab === tab.id}
-                    onClick={() => onSelectCaseTab(tab.id)}
-                    className={cn(
-                      "rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all sm:text-sm",
-                      caseTab === tab.id
-                        ? "bg-[var(--cb-primary)] text-[var(--cb-primary-fg)] shadow-sm"
-                        : "text-[var(--cb-text-muted)] hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-accent-fg)]"
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+                <ArrowLeft className="h-3.5 w-3.5" />
+                My Cases
+              </button>
+              <span className="text-[var(--cb-border)]">/</span>
+              <span className="rounded bg-[var(--cb-accent-strong)] px-2 py-0.5 font-semibold text-[var(--cb-primary)]">
+                {activeCase.code}
+              </span>
+              <span className="truncate font-semibold text-[var(--cb-text)]">
+                {activeCase.title}
+              </span>
+            </div>
+
+            <div
+              className="flex gap-1 overflow-x-auto pb-0.5"
+              role="tablist"
+              aria-label="Case workspace"
+            >
+              {CASE_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={caseTab === tab.id}
+                  onClick={() => onSelectCaseTab(tab.id)}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all sm:text-sm",
+                    caseTab === tab.id
+                      ? "bg-[var(--cb-primary)] text-[var(--cb-primary-fg)] shadow-sm"
+                      : "text-[var(--cb-text-muted)] hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-accent-fg)]"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
-        )}
-      </header>
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
         {error && (
