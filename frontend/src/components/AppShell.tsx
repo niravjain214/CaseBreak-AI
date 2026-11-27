@@ -3,13 +3,19 @@ import {
   ArrowLeft,
   Bell,
   Briefcase,
+  Clock,
+  FileBarChart2,
+  FileText,
   LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
+  Scale,
+  Sparkles,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Dock } from "@/components/ui/dock-two";
 import { ErrorBanner } from "@/components/StatusStates";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useAppStore } from "@/lib/store";
