@@ -38,6 +38,40 @@ VALID_SEMANTIC_CLASSES = {
 }
 
 
+FAST_GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
+REASONING_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+
+
+def generate_gemini_text(prompt: str, models: tuple[str, ...] = FAST_GEMINI_MODELS) -> str:
+    """Call Gemini across ordered fallback models when GEMINI_API_KEY is configured."""
+    if not settings.gemini_api_key or settings.gemini_api_key.startswith("your_"):
+        return ""
+    try:
+        from google import genai  # type: ignore
+        from google.genai import types  # type: ignore
+
+        client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(timeout=15000),
+        )
+        candidates = (
+            (settings.gemini_model, *models)
+            if settings.gemini_model and settings.gemini_model != "gemini-2.5-flash" and settings.gemini_model not in models
+            else models
+        )
+        for model_name in candidates:
+            try:
+                resp = client.models.generate_content(model=model_name, contents=prompt)
+                text = (resp.text or "").strip()
+                if text:
+                    return text
+            except Exception:
+                continue
+    except Exception:
+        return ""
+    return ""
+
+
 def classify_claim_pair(claim_a: str, claim_b: str) -> dict:
     """Classify two claims neutrally without inferring guilt, deception, or criminal intent."""
     a_low = claim_a.lower()
@@ -46,20 +80,17 @@ def classify_claim_pair(claim_a: str, claim_b: str) -> dict:
     if not a_low.strip() or not b_low.strip():
         return {"classification": "insufficient_information", "rationale": "Empty claim text."}
 
-    if settings.gemini_api_key and not settings.gemini_api_key.startswith("your_"):
+    prompt = (
+        "Compare these two factual case statements. Respond with JSON keys "
+        "'classification' (one of: compatible, potentially_conflicting, unrelated, "
+        "insufficient_information) and 'rationale' (1 neutral sentence; NEVER infer guilt, "
+        "deception, identity, or criminal intent).\n"
+        f"Statement A: {claim_a}\nStatement B: {claim_b}"
+    )
+    raw = generate_gemini_text(prompt, models=FAST_GEMINI_MODELS)
+    if raw:
         try:
-            from google import genai  # type: ignore
-
-            client = genai.Client(api_key=settings.gemini_api_key)
-            prompt = (
-                "Compare these two factual case statements. Respond with JSON keys "
-                "'classification' (one of: compatible, potentially_conflicting, unrelated, "
-                "insufficient_information) and 'rationale' (1 neutral sentence; NEVER infer guilt, "
-                "deception, identity, or criminal intent).\n"
-                f"Statement A: {claim_a}\nStatement B: {claim_b}"
-            )
-            resp = client.models.generate_content(model=settings.gemini_model, contents=prompt)
-            parsed = json.loads((resp.text or "").strip().strip("`json").strip("`"))
+            parsed = json.loads(raw.strip("`json").strip("`"))
             cls = parsed.get("classification", "insufficient_information")
             if cls in VALID_SEMANTIC_CLASSES:
                 return {"classification": cls, "rationale": str(parsed.get("rationale", ""))}

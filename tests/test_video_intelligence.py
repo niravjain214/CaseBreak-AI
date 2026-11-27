@@ -62,7 +62,25 @@ def test_zone_entry_and_exit_events():
     assert events[1]["event_type"] == "zone_exit" and events[1]["timestamp_sec"] == 4.0
 
 
-def test_mp4_upload_background_processing_and_timeline_sync():
+def _make_sample_mp4_bytes(tmp_path: Path) -> bytes:
+    try:
+        import cv2
+        import numpy as np
+
+        clip = tmp_path / "sample.mp4"
+        writer = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 2.0, (64, 64))
+        for _ in range(2):
+            writer.write(np.zeros((64, 64, 3), dtype=np.uint8))
+        writer.release()
+        data = clip.read_bytes()
+        if data:
+            return data
+    except ImportError:
+        pass
+    return b"\x00\x00\x00\x18ftypmp42fictional-mp4-payload"
+
+
+def test_mp4_upload_background_processing_and_timeline_sync(tmp_path: Path):
     login = _request(
         "POST",
         "/api/v1/auth/login",
@@ -81,7 +99,7 @@ def test_mp4_upload_background_processing_and_timeline_sync():
     assert z_res.status_code == 201
 
     # Upload MP4 (non-blocking 202 Accepted)
-    mp4_bytes = b"\x00\x00\x00\x18ftypmp42fictional-mp4-payload"
+    mp4_bytes = _make_sample_mp4_bytes(tmp_path)
     expected_sha = hashlib.sha256(mp4_bytes).hexdigest()
     up = _request(
         "POST",
