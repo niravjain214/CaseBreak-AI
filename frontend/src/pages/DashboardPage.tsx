@@ -1,159 +1,139 @@
-import { ArrowRight, Briefcase, FolderLock, Scale } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import {
+  ArrowRight,
+  Bot,
+  Briefcase,
+  FileBarChart2,
+  FolderLock,
+  Scale,
+  Sparkles,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/StatusStates";
-import { VideoStatusCard } from "@/components/VideoStatusCard";
 import { useAppStore } from "@/lib/store";
 import type { CaseTab, MainRoute } from "@/components/AppShell";
 
+const WORKSPACE_SHORTCUTS: {
+  route: MainRoute;
+  title: string;
+  description: string;
+  cta: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  {
+    route: "cases",
+    title: "Investigation Cases",
+    description:
+      "Create new cases, browse existing case files, and open an investigation workspace.",
+    cta: "Open Cases",
+    icon: Briefcase,
+  },
+  {
+    route: "vault",
+    title: "Evidence Vault",
+    description:
+      "Upload PDFs, documents, spreadsheets, images, and videos for automated extraction.",
+    cta: "Open Vault",
+    icon: FolderLock,
+  },
+  {
+    route: "intelligence",
+    title: "Evidence Intelligence",
+    description:
+      "View extracted people, locations, dates, and cross-document connections.",
+    cta: "View Intelligence",
+    icon: Sparkles,
+  },
+  {
+    route: "ecl",
+    title: "Evidence Challenge Loop",
+    description:
+      "Compare hypotheses against uploaded records and review findings.",
+    cta: "Open Challenge Loop",
+    icon: Scale,
+  },
+  {
+    route: "assistant",
+    title: "AI Assistant",
+    description:
+      "Ask questions about your case records with cited document and timestamp references.",
+    cta: "Ask Assistant",
+    icon: Bot,
+  },
+  {
+    route: "reports",
+    title: "Reports",
+    description:
+      "Preview and export structured investigation briefs in PDF or Markdown format.",
+    cta: "Open Reports",
+    icon: FileBarChart2,
+  },
+];
+
 export function DashboardPage({
-  onOpenCase,
   onNavigate,
 }: {
-  onOpenCase: (caseId: string, tab?: CaseTab) => void;
+  onOpenCase?: (caseId: string, tab?: CaseTab) => void;
   onNavigate: (route: MainRoute) => void;
 }) {
-  const { cases, evidence, findings } = useAppStore();
-  const videos = evidence.filter((e) => e.type === "video");
-  const openFindings = findings.filter((f) => f.status === "open");
+  const { authUser } = useAppStore();
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-[#0B1F33]">Investigation Overview</h1>
-          <p className="text-sm text-slate-600">
-            Active casework, evidence ingestion, and Evidence Challenge Loop alerts.
-          </p>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--cb-border)] bg-[var(--cb-surface)] p-6 shadow-[var(--cb-shadow)] sm:p-8">
+        <div className="flex items-center gap-4">
+          <img
+            src="/casebreak-icon.png"
+            alt="CaseBreak AI"
+            className="hidden h-14 w-14 rounded-full border border-[#E5DED5] bg-[#F4F0E8] object-cover sm:block"
+          />
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--cb-primary)] sm:text-2xl">
+              {authUser ? `Welcome, ${authUser.full_name}` : "Welcome to CaseBreak AI"}
+            </h1>
+            <p className="max-w-2xl text-sm text-[var(--cb-text-muted)]">
+              Your workspace for organizing uploaded evidence, checking timelines, questioning records, and preparing investigation briefs. Choose a section below to begin.
+            </p>
+          </div>
         </div>
-        <Button onClick={() => onNavigate("cases")} size="sm">
-          Manage Cases
+        <Button onClick={() => onNavigate("cases")}>
+          <Briefcase className="h-4 w-4" />
+          Go to Investigation Cases
         </Button>
-      </div>
+      </section>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-1">
-            <CardTitle className="text-sm font-medium text-slate-600">Active Cases</CardTitle>
-            <Briefcase className="h-4 w-4 text-[#147D76]" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-[#0B1F33]">{cases.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-1">
-            <CardTitle className="text-sm font-medium text-slate-600">Evidence Items</CardTitle>
-            <FolderLock className="h-4 w-4 text-[#147D76]" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-[#0B1F33]">{evidence.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-1">
-            <CardTitle className="text-sm font-medium text-slate-600">Open ECL Alerts</CardTitle>
-            <Scale className="h-4 w-4 text-[#D49A32]" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-[#0B1F33]">{openFindings.length}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Recent Investigation Cases</CardTitle>
-            <button
-              type="button"
-              onClick={() => onNavigate("cases")}
-              className="text-xs font-medium text-[#147D76] hover:underline"
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {WORKSPACE_SHORTCUTS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Card
+              key={item.route}
+              className="flex flex-col justify-between hover:border-[var(--cb-border-strong)]"
             >
-              View all
-            </button>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {cases.length === 0 ? (
-              <EmptyState
-                title="No cases yet"
-                description="Create an investigation case to start uploading evidence."
-                actionLabel="Go to Cases"
-                onAction={() => onNavigate("cases")}
-              />
-            ) : (
-              cases.slice(0, 4).map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between gap-3 rounded-md border border-slate-200 p-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#147D76]">
-                        {c.code}
-                      </span>
-                      <Badge variant={c.status === "active" ? "teal" : "amber"}>{c.status}</Badge>
-                    </div>
-                    <p className="truncate text-sm font-medium text-[#0B1F33]">{c.title}</p>
-                    <p className="text-xs text-slate-500">Lead: {c.leadInvestigator}</p>
+              <CardHeader className="pb-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cb-accent-bg)] text-[var(--cb-primary)]">
+                    <Icon className="h-4 w-4" />
                   </div>
+                  <CardTitle className="text-base">{item.title}</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="flex flex-1 flex-col justify-between gap-4">
+                <p className="text-sm text-[var(--cb-text-muted)]">{item.description}</p>
+                <div>
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => onOpenCase(c.id, "overview")}
-                    className="shrink-0"
+                    onClick={() => onNavigate(item.route)}
                   >
-                    Open
+                    {item.cta}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Button>
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <VideoStatusCard
-          videos={videos}
-          onOpenEvidence={(caseId) => onOpenCase(caseId, "evidence")}
-        />
-      </div>
-
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Recent Evidence Challenge Loop (ECL) Findings</CardTitle>
-          <button
-            type="button"
-            onClick={() => onNavigate("ecl")}
-            className="text-xs font-medium text-[#147D76] hover:underline"
-          >
-            Open ECL
-          </button>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {findings.slice(0, 3).map((f) => (
-            <div
-              key={f.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-[#F7F9FC] px-3 py-2.5"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={f.kind === "contradiction" ? "amber" : "teal"}>{f.kind}</Badge>
-                  <span className="text-sm font-medium text-[#0B1F33]">{f.title}</span>
-                </div>
-                <p className="mt-0.5 text-xs text-slate-600">{f.description}</p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onOpenCase(f.caseId, "ecl")}
-              >
-                Review
-              </Button>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </section>
     </div>
   );
 }

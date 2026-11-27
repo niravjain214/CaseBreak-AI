@@ -1,5 +1,15 @@
 import React, { useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, Flag, Scale, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Flag,
+  HelpCircle,
+  Pencil,
+  Scale,
+  Sparkles,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +17,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyState } from "@/components/StatusStates";
 import { useAppStore } from "@/lib/store";
+import type { ChallengeFinding } from "@/types/casebreak";
 
 interface LocalEclRun {
   version: number;
@@ -16,6 +27,24 @@ interface LocalEclRun {
   unknowns: string[];
   alternatives: string[];
   nextChecks: string[];
+}
+
+function getKindMeta(kind: ChallengeFinding["kind"]) {
+  if (kind === "contradiction") {
+    return { label: "Contradiction", variant: "terracotta" as const };
+  }
+  if (kind === "corroboration") {
+    return { label: "Corroboration", variant: "sage" as const };
+  }
+  return { label: "Evidence Gap", variant: "lavender" as const };
+}
+
+function getReviewBadge(status: ChallengeFinding["status"]) {
+  if (status === "open") return { label: "Needs Review", variant: "terracotta" as const };
+  if (status === "Accept") return { label: "Accepted", variant: "sage" as const };
+  if (status === "Edit") return { label: "Edited by Reviewer", variant: "plum" as const };
+  if (status === "Reject") return { label: "Rejected", variant: "danger" as const };
+  return { label: "Marked Unknown", variant: "neutral" as const };
 }
 
 function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
@@ -58,9 +87,9 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
         .map((f) => ({ summary: f.description, refs: f.evidenceRefs })),
       unknowns: [
         ...(unverifiedAnns.length > 0
-          ? [`${unverifiedAnns.length} unverified human annotation(s) require corroboration.`]
+          ? [`${unverifiedAnns.length} unverified reviewer note(s) require corroboration.`]
           : []),
-        "Camera clock offset calibration should be verified against authoritative time logs.",
+        "Camera clock synchronization should be verified against authoritative time logs.",
       ],
       alternatives: [
         "Observed activity may reflect an authorized operational transfer not yet recorded in the manifest.",
@@ -68,7 +97,7 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
       ],
       nextChecks: [
         "Cross-check badge access logs with calibrated video timestamps.",
-        "Confirm any Unverified or Disputed annotations with independent records.",
+        "Confirm any Unverified or Disputed notes with independent records.",
       ],
     };
     setRuns((prev) => [nextRun, ...prev]);
@@ -78,44 +107,47 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
   const latestRun = runs[0] ?? null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-[#0B1F33]">
-            {scopedCaseId ? "Case Evidence Challenge Loop (ECL)" : "Evidence Challenge Loop"}
+          <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
+            {scopedCaseId ? "Case Evidence Challenge Loop" : "Evidence Challenge Loop"}
           </h1>
-          <p className="text-sm text-slate-600">
-            Test hypotheses against grounded records, review conflicts, and track evidence gaps.
+          <p className="mt-1 text-sm text-[#817C83]">
+            Compare hypotheses against your uploaded records to spot corroborations, contradictions, and missing evidence.
           </p>
         </div>
         <Select
           value={kindFilter}
           onChange={(e) => setKindFilter(e.target.value)}
-          className="w-44"
-          aria-label="Filter ECL kind"
+          className="w-full sm:w-52"
+          aria-label="Filter ECL findings"
         >
           <option value="all">All Findings</option>
-          <option value="contradiction">Potential Conflicts</option>
-          <option value="corroboration">Supporting</option>
-          <option value="gap">Evidence Gaps</option>
+          <option value="corroboration">Corroboration</option>
+          <option value="contradiction">Contradiction</option>
+          <option value="gap">Evidence Gap</option>
         </Select>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Sparkles className="h-4 w-4 text-[#147D76]" />
-            Evaluate Investigator Hypothesis
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Sparkles className="h-4 w-4 text-[#4B315E]" />
+            Test an Investigator Hypothesis
           </CardTitle>
+          <p className="text-xs text-[#817C83]">
+            Enter a working statement to check what supports it, what contradicts it, and what information is still missing.
+          </p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form onSubmit={handleRunEcl} className="flex flex-wrap gap-2">
+          <form onSubmit={handleRunEcl} className="flex flex-wrap gap-3">
             <Input
               required
-              placeholder="Enter neutral hypothesis (e.g., Pallet transfer occurred after 02:14 UTC)..."
+              placeholder="e.g., Pallet transfer occurred in Bay 3 after 02:14 UTC"
               value={hypothesis}
               onChange={(e) => setHypothesis(e.target.value)}
-              className="flex-1 min-w-[260px]"
+              className="min-w-[240px] flex-1"
             />
             <Button type="submit" disabled={!targetCaseId}>
               Run Evidence Challenge
@@ -123,50 +155,67 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
           </form>
 
           {latestRun && (
-            <div className="rounded-md border border-slate-200 bg-[#F7F9FC] p-4 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#0B1F33]">
-                  Hypothesis: {latestRun.hypothesis}
-                </span>
-                <Badge variant="teal">Version v{latestRun.version}</Badge>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-4 rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/60 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DED5] pb-3">
                 <div>
-                  <div className="font-semibold text-[#147D76]">Supporting Evidence</div>
-                  <ul className="mt-1 space-y-1 text-slate-700">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#817C83]">
+                    Investigator Hypothesis
+                  </span>
+                  <p className="text-sm font-semibold text-[#4B315E]">{latestRun.hypothesis}</p>
+                </div>
+                <Badge variant="plum">Run v{latestRun.version}</Badge>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-[#899B83]/35 bg-[#E5EBE1]/55 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#3F513A]">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Supporting Evidence
+                  </div>
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#34313A]">
                     {latestRun.supporting.map((s, idx) => (
                       <li key={idx}>• {s.summary}</li>
                     ))}
                   </ul>
                 </div>
-                <div>
-                  <div className="font-semibold text-[#D49A32]">Potential Conflicts</div>
-                  <ul className="mt-1 space-y-1 text-slate-700">
+
+                <div className="rounded-xl border border-[#B97862]/35 bg-[#F8ECE8]/70 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4F3B]">
+                    <AlertTriangle className="h-4 w-4" />
+                    Contradicting Evidence
+                  </div>
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#34313A]">
                     {latestRun.conflicts.length === 0 ? (
-                      <li>• None detected</li>
+                      <li>• No contradictions detected in current records.</li>
                     ) : (
                       latestRun.conflicts.map((c, idx) => <li key={idx}>• {c.summary}</li>)
                     )}
                   </ul>
                 </div>
-                <div>
-                  <div className="font-semibold text-[#0B1F33]">Unknown Information & Gaps</div>
-                  <ul className="mt-1 space-y-1 text-slate-600">
+
+                <div className="rounded-xl border border-[#E5DED5] bg-[#FFFEFC] p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4B315E]">
+                    <HelpCircle className="h-4 w-4" />
+                    Evidence Gaps &amp; Unknowns
+                  </div>
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#817C83]">
                     {latestRun.unknowns.map((u, idx) => (
                       <li key={idx}>• {u}</li>
                     ))}
                   </ul>
                 </div>
-                <div>
-                  <div className="font-semibold text-[#0B1F33]">
-                    Alternative Explanations & Next Checks
+
+                <div className="rounded-xl border border-[#E5DED5] bg-[#FFFEFC] p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4B315E]">
+                    <Scale className="h-4 w-4" />
+                    Alternative Explanations &amp; Next Checks
                   </div>
-                  <ul className="mt-1 space-y-1 text-slate-600">
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#817C83]">
                     {latestRun.alternatives.map((a, idx) => (
                       <li key={`a-${idx}`}>• {a}</li>
                     ))}
                     {latestRun.nextChecks.map((n, idx) => (
-                      <li key={`n-${idx}`} className="font-medium text-[#147D76]">
+                      <li key={`n-${idx}`} className="font-medium text-[#4B315E]">
                         → {n}
                       </li>
                     ))}
@@ -180,36 +229,39 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
 
       {visible.length === 0 ? (
         <EmptyState
-          title="No ECL findings"
-          description="No contradictions or gaps match the current filter."
+          title="No findings match this filter"
+          description="Select All Findings or upload additional case records to compare."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {visible.map((f) => {
             const expanded = Boolean(expandedIds[f.id]);
+            const kindMeta = getKindMeta(f.kind);
+            const reviewMeta = getReviewBadge(f.status);
+
             return (
               <Card key={f.id}>
-                <CardContent className="p-5 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1">
+                <CardContent className="space-y-4 p-5 sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Scale className="h-4 w-4 text-[#D49A32]" />
-                        <Badge variant={f.kind === "contradiction" ? "amber" : "teal"}>
-                          {f.kind}
-                        </Badge>
+                        <Badge variant={kindMeta.variant}>{kindMeta.label}</Badge>
+                        <Badge variant={reviewMeta.variant}>{reviewMeta.label}</Badge>
                         <Badge variant={f.severity === "high" ? "danger" : "neutral"}>
-                          {f.severity} severity
-                        </Badge>
-                        <Badge variant={f.status === "Accept" ? "teal" : "amber"}>
-                          {f.status}
+                          {f.severity === "high"
+                            ? "High priority"
+                            : f.severity === "medium"
+                              ? "Medium priority"
+                              : "Low priority"}
                         </Badge>
                       </div>
-                      <h2 className="text-base font-semibold text-[#0B1F33]">{f.title}</h2>
+                      <h2 className="text-base font-semibold text-[#34313A]">{f.title}</h2>
                     </div>
+
                     <button
                       type="button"
                       onClick={() => toggleExpand(f.id)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#147D76] hover:underline"
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#4B315E] transition-colors hover:bg-[#F0EAF3]"
                     >
                       {expanded ? (
                         <>
@@ -219,22 +271,22 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
                       ) : (
                         <>
                           <ChevronRight className="h-3.5 w-3.5" />
-                          Inspect Sources ({f.evidenceRefs.length})
+                          View Supporting Evidence ({f.evidenceRefs.length})
                         </>
                       )}
                     </button>
                   </div>
 
-                  <p className="text-sm text-slate-600">{f.description}</p>
+                  <p className="text-sm text-[#34313A]/85">{f.description}</p>
 
                   {expanded && (
-                    <div className="rounded-md border border-slate-200 bg-[#F7F9FC] p-3 space-y-1.5">
-                      <div className="text-xs font-semibold text-[#0B1F33]">
-                        Validated Source References
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
+                    <div className="space-y-2 rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/55 p-3.5">
+                      <p className="text-xs font-semibold text-[#4B315E]">
+                        Referenced Evidence Files
+                      </p>
+                      <div className="flex flex-wrap gap-2">
                         {f.evidenceRefs.map((ref) => (
-                          <Badge key={ref} variant="neutral">
+                          <Badge key={ref} variant="plum">
                             {ref}
                           </Badge>
                         ))}
@@ -243,20 +295,23 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
                   )}
 
                   {f.editedSummary && (
-                    <p className="rounded border border-[#147D76]/30 bg-[#DCEFEB]/40 p-2.5 text-xs text-[#0B1F33]">
-                      <span className="font-semibold">Human Edited Summary:</span> {f.editedSummary}
-                    </p>
+                    <div className="rounded-xl border border-[#E9E1EF] bg-[#F0EAF3]/65 p-3 text-xs text-[#34313A]">
+                      <span className="font-semibold text-[#4B315E]">Reviewer Summary:</span>{" "}
+                      {f.editedSummary}
+                    </div>
                   )}
 
                   {f.challengeNote && (
-                    <p className="rounded bg-[#F7F9FC] p-2.5 text-xs text-[#0B1F33]">
-                      <span className="font-semibold">Reviewer Note:</span> {f.challengeNote}
-                    </p>
+                    <div className="rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/50 p-3 text-xs text-[#34313A]">
+                      <span className="font-semibold text-[#4B315E]">Reviewer Note:</span>{" "}
+                      {f.challengeNote}
+                    </div>
                   )}
 
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#E5DED5] pt-3">
                     <Button
                       size="sm"
+                      variant="sage"
                       onClick={() => updateFindingStatus(f.id, "Accept")}
                       disabled={f.status === "Accept"}
                     >
@@ -272,6 +327,7 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
                         setNote(f.challengeNote ?? "");
                       }}
                     >
+                      <Pencil className="h-3.5 w-3.5" />
                       Edit
                     </Button>
                     <Button
@@ -285,10 +341,13 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
                     </Button>
                     <Button
                       size="sm"
-                      variant="amber"
-                      onClick={() => updateFindingStatus(f.id, "Unknown", "Marked Unknown pending evidence")}
+                      variant="terracotta"
+                      onClick={() =>
+                        updateFindingStatus(f.id, "Unknown", "Marked Unknown pending evidence")
+                      }
                       disabled={f.status === "Unknown"}
                     >
+                      <HelpCircle className="h-3.5 w-3.5" />
                       Unknown
                     </Button>
                   </div>
@@ -302,8 +361,8 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
       <Dialog
         open={Boolean(editId)}
         onClose={() => setEditId(null)}
-        title="Edit Finding Summary (Preserves Original AI Finding)"
-        description="The original AI finding remains immutable; your edit is stored as a separate human review."
+        title="Edit Finding Summary"
+        description="The original AI-generated finding remains preserved; your wording is saved separately as a human review."
       >
         <form
           onSubmit={(e) => {
@@ -313,25 +372,35 @@ function EclWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
             }
             setEditId(null);
           }}
-          className="space-y-3"
+          className="space-y-3.5"
         >
-          <Textarea
-            required
-            placeholder="Human-edited summary..."
-            value={editSummary}
-            onChange={(e) => setEditSummary(e.target.value)}
-          />
-          <Textarea
-            placeholder="Reviewer rationale..."
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#4B315E]">
+              Revised Summary
+            </label>
+            <Textarea
+              required
+              placeholder="Write your verified summary..."
+              value={editSummary}
+              onChange={(e) => setEditSummary(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#4B315E]">
+              Reviewer Note
+            </label>
+            <Textarea
+              placeholder="Optional explanation for this change..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setEditId(null)}>
               Cancel
             </Button>
             <Button type="submit" size="sm">
-              Save Human Edit
+              Save Review
             </Button>
           </div>
         </form>

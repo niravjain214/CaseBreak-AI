@@ -1,0 +1,4 @@
+CASEBREAK AI TEST EVIDENCE
+Incident time: 21:15
+Access credential: B
+Witness observation: Person reportedly arrived at 21:30.
