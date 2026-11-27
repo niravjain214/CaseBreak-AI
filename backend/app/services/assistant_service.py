@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -209,11 +210,16 @@ def answer_case_question(
         )
         prompt = (
             "Answer the investigator's question using ONLY the retrieved case sources below. "
+            "Write in plain, simple, concise sentences with NO markdown formatting (never use *, **, #, or bullet asterisks). "
             "Cite sources inline as [label | location]. If sources are insufficient, explicitly "
             "say so and NEVER invent facts.\n"
             f"Sources:\n{context_block}\n\nQuestion: {question}"
         )
         answer = generate_gemini_text(prompt, models=REASONING_GEMINI_MODELS)
+        if answer:
+            answer = re.sub(r"\*{1,3}([^*]+)\*{1,3}", r"\1", answer)
+            answer = re.sub(r"(?m)^\s*[\*\-]\s+", "", answer)
+            answer = answer.replace("*", "").strip()
 
         if not answer:
             bullet_summary = "; ".join(

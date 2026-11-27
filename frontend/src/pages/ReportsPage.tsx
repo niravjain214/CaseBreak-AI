@@ -7,13 +7,13 @@ import { Select } from "@/components/ui/input";
 import { EmptyState } from "@/components/StatusStates";
 import { useAppStore } from "@/lib/store";
 
-export function ReportsPage() {
+export function ReportsPage({ scopedCaseId }: { scopedCaseId?: string } = {}) {
   const { cases, evidence, timeline, findings, downloadPdfReport } = useAppStore();
   const [selectedCaseId, setSelectedCaseId] = useState(cases[0]?.id ?? "");
 
-  const caseId = cases.some((c) => c.id === selectedCaseId)
-    ? selectedCaseId
-    : (cases[0]?.id ?? "");
+  const caseId =
+    scopedCaseId ??
+    (cases.some((c) => c.id === selectedCaseId) ? selectedCaseId : (cases[0]?.id ?? ""));
 
   const selectedCase = cases.find((c) => c.id === caseId);
   const caseEv = evidence.filter((e) => e.caseId === caseId);
@@ -56,18 +56,20 @@ export function ReportsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Select
-            value={caseId}
-            onChange={(e) => setSelectedCaseId(e.target.value)}
-            className="w-full sm:w-64"
-            aria-label="Select case for report"
-          >
-            {cases.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code} · {c.title}
-              </option>
-            ))}
-          </Select>
+          {!scopedCaseId && (
+            <Select
+              value={caseId}
+              onChange={(e) => setSelectedCaseId(e.target.value)}
+              className="w-full sm:w-64"
+              aria-label="Select case for report"
+            >
+              {cases.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} · {c.title}
+                </option>
+              ))}
+            </Select>
+          )}
 
           <Button
             variant="outline"

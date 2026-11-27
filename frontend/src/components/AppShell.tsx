@@ -1,16 +1,11 @@
 import React, { useState } from "react";
 import {
   ArrowLeft,
-  Bot,
   Briefcase,
-  FileBarChart2,
-  FolderLock,
   LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
-  Scale,
-  Sparkles,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -20,16 +15,16 @@ import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { CaseItem } from "@/types/casebreak";
 
-export type MainRoute =
-  | "dashboard"
-  | "cases"
-  | "vault"
+export type MainRoute = "dashboard" | "cases";
+
+export type CaseTab =
+  | "overview"
+  | "evidence"
+  | "timeline"
   | "intelligence"
   | "ecl"
   | "assistant"
   | "reports";
-
-export type CaseTab = "overview" | "evidence" | "timeline" | "intelligence" | "ecl";
 
 const NAV_ITEMS: {
   id: MainRoute;
@@ -38,11 +33,6 @@ const NAV_ITEMS: {
 }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "cases", label: "Investigation Cases", icon: Briefcase },
-  { id: "vault", label: "Evidence Vault", icon: FolderLock },
-  { id: "intelligence", label: "Evidence Intelligence", icon: Sparkles },
-  { id: "ecl", label: "Evidence Challenge Loop", icon: Scale },
-  { id: "assistant", label: "AI Assistant", icon: Bot },
-  { id: "reports", label: "Reports", icon: FileBarChart2 },
 ];
 
 const CASE_TABS: { id: CaseTab; label: string }[] = [
@@ -51,6 +41,8 @@ const CASE_TABS: { id: CaseTab; label: string }[] = [
   { id: "timeline", label: "Case Timeline" },
   { id: "intelligence", label: "Intelligence" },
   { id: "ecl", label: "Evidence Challenge Loop" },
+  { id: "assistant", label: "AI Assistant" },
+  { id: "reports", label: "Reports" },
 ];
 
 export function AppShell({

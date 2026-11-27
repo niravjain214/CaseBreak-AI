@@ -35,16 +35,16 @@ function formatAnswerState(state?: "grounded" | "insufficient_information" | "ou
   return { label: "Insufficient evidence", variant: "neutral" as const };
 }
 
-export function AssistantPage() {
+export function AssistantPage({ scopedCaseId }: { scopedCaseId?: string } = {}) {
   const { cases, evidence, messages, loading, sendQuery } = useAppStore();
   const [selectedCaseId, setSelectedCaseId] = useState(cases[0]?.id ?? "");
   const [question, setQuestion] = useState("");
   const [expandedCiteId, setExpandedCiteId] = useState<string | null>(null);
   const [unlockedOverride, setUnlockedOverride] = useState<Record<string, boolean>>({});
 
-  const caseId = cases.some((c) => c.id === selectedCaseId)
-    ? selectedCaseId
-    : (cases[0]?.id ?? "");
+  const caseId =
+    scopedCaseId ??
+    (cases.some((c) => c.id === selectedCaseId) ? selectedCaseId : (cases[0]?.id ?? ""));
 
   const caseEv = evidence.filter((e) => e.caseId === caseId);
   const hasProcessing = caseEv.some((e) => e.status === "processing" || e.status === "queued");
@@ -70,18 +70,20 @@ export function AssistantPage() {
             Ask questions about the uploaded evidence in your case. Every answer cites its source documents and highlights uncertainty.
           </p>
         </div>
-        <Select
-          value={caseId}
-          onChange={(e) => setSelectedCaseId(e.target.value)}
-          className="w-full sm:w-80"
-          aria-label="Select case for AI Assistant"
-        >
-          {cases.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.code} · {c.title}
-            </option>
-          ))}
-        </Select>
+        {!scopedCaseId && (
+          <Select
+            value={caseId}
+            onChange={(e) => setSelectedCaseId(e.target.value)}
+            className="w-full sm:w-80"
+            aria-label="Select case for AI Assistant"
+          >
+            {cases.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.code} · {c.title}
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
 
       {isLocked && (
