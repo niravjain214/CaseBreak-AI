@@ -1,0 +1,468 @@
+import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  INITIAL_CASES,
+  INITIAL_ENTITIES,
+  INITIAL_EVIDENCE,
+  INITIAL_FINDINGS,
+  INITIAL_TIMELINE,
+} from "@/data/mockData";
+import {
+  apiFetch,
+  apiFetchBlob,
+  fetchBackendHealth,
+  getAuthToken,
+  setAuthToken,
+  tryApiPost,
+  type AuthUser,
+} from "@/lib/api";
+import type {
+  CaseItem,
+  CaseStatus,
+  ChallengeFinding,
+  ChatMessage,
+  EntityItem,
+  EvidenceItem,
+  EvidenceType,
+  HumanAnnotation,
+  HumanDecision,
+  RedactionJobItem,
+  TimelineEvent,
+  VerificationStatus,
+} from "@/types/casebreak";
+
+interface AppStoreValue {
+  backendOnline: boolean;
+  authUser: AuthUser | null;
+  loading: boolean;
+  error: string | null;
+  clearError: () => void;
+  refreshHealth: () => Promise<void>;
+  loginDemo: () => Promise<boolean>;
+  logout: () => void;
+  cases: CaseItem[];
+  evidence: EvidenceItem[];
+  timeline: TimelineEvent[];
+  entities: EntityItem[];
+  findings: ChallengeFinding[];
+  messages: ChatMessage[];
+  redactions: RedactionJobItem[];
+  annotations: HumanAnnotation[];
+  createCase: (input: { title: string; description: string; leadInvestigator: string }) => CaseItem;
+  updateCaseStatus: (caseId: string, status: CaseStatus) => void;
+  deleteCase: (caseId: string) => void;
+  uploadEvidence: (input: { caseId: string; file: File; type: EvidenceType }) => void;
+  deleteEvidence: (evidenceId: string) => void;
+  addTimelineEvent: (input: {
+    caseId: string;
+    timestamp: string;
+    title: string;
+    sourceRef: string;
+    details: string;
+  }) => void;
+  updateFindingStatus: (
+    findingId: string,
+    decision: HumanDecision,
+    note?: string,
+    editedSummary?: string
+  ) => void;
+  sendQuery: (caseId: string, question: string) => Promise<void>;
+  downloadPdfReport: (caseId: string, caseCode: string) => Promise<boolean>;
+  startFaceRedaction: (evidenceId: string, blurStrength: number) => void;
+  reviewRedaction: (jobId: string, reviewStatus: "approved" | "rejected") => void;
+  addIdentityAnnotation: (input: {
+    evidenceId: string;
+    identityLabel: string;
+    sourceReference: string;
+    timestampSec: number;
+    note: string;
+    verificationStatus: VerificationStatus;
+  }) => void;
+  updateAnnotationStatus: (annotationId: string, status: VerificationStatus) => void;
+}
+
+const AppStoreContext = createContext<AppStoreValue | null>(null);
+
+export function AppStoreProvider({ children }: { children: React.ReactNode }) {
+  const [backendOnline, setBackendOnline] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [cases, setCases] = useState<CaseItem[]>(INITIAL_CASES);
+  const [evidence, setEvidence] = useState<EvidenceItem[]>(INITIAL_EVIDENCE);
+  const [timeline, setTimeline] = useState<TimelineEvent[]>(INITIAL_TIMELINE);
+  const [entities] = useState<EntityItem[]>(INITIAL_ENTITIES);
+  const [findings, setFindings] = useState<ChallengeFinding[]>(INITIAL_FINDINGS);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [redactions, setRedactions] = useState<RedactionJobItem[]>([
+    {
+      id: "red-1",
+      evidenceId: "ev-3",
+      blurStrength: 25,
+      status: "completed",
+      facesDetected: 1,
+      reviewStatus: "pending_review",
+    },
+  ]);
+  const [annotations, setAnnotations] = useState<HumanAnnotation[]>([
+    {
+      id: "ann-1",
+      evidenceId: "ev-3",
+      reviewerName: "Inspector R. Sharma",
+      identityLabel: "Contractor D. Verma (Badge #409)",
+      sourceReference: "gate_access_ledger.csv · row 19 (02:11 UTC)",
+      timestampSec: 15,
+      note: "Authorized badge swipe precedes Bay 3 entry by 4 minutes.",
+      verificationStatus: "Verified",
+    },
+  ]);
+
+  const syncFromBackend = async () => {
+    const me = await apiFetch<AuthUser>("/auth/me");
+    if (!me) return;
+    setAuthUser(me);
+    const remoteCases = await apiFetch<
+      { id: string; code: string; title: string; description: string; status: CaseStatus; created_at: string }[]
+    >("/cases");
+    if (remoteCases && remoteCases.length > 0) {
+      setCases(
+        remoteCases.map((c) => ({
+          id: c.id,
+          code: c.code,
+          title: c.title,
+          description: c.description,
+          leadInvestigator: me.full_name,
+          status: c.status,
+          createdAt: c.created_at.slice(0, 10),
+        }))
+      );
+    }
+  };
+
+  const refreshHealth = async () => {
+    const health = await fetchBackendHealth();
+    const online = Boolean(health?.status === "ok");
+    setBackendOnline(online);
+    if (online && getAuthToken()) {
+      await syncFromBackend();
+    }
+  };
+
+  useEffect(() => {
+    void refreshHealth();
+  }, []);
+
+  const loginDemo = async (): Promise<boolean> => {
+    const res = await tryApiPost<{ access_token: string; user: AuthUser }>("/auth/login", {
+      email: "demo@casebreak.local",
+      password: "DemoCasebreak2026!",
+    });
+    if (!res) {
+      setError("Unable to reach FastAPI login endpoint.");
+      return false;
+    }
+    setAuthToken(res.access_token);
+    setAuthUser(res.user);
+    await syncFromBackend();
+    return true;
+  };
+
+  const logout = () => {
+    setAuthToken(null);
+    setAuthUser(null);
+  };
+
+  const createCase: AppStoreValue["createCase"] = ({ title, description, leadInvestigator }) => {
+    const newCase: CaseItem = {
+      id: `case-${Date.now()}`,
+      code: `CB-2026-${String(cases.length + 42).padStart(3, "0")}`,
+      title: title.trim(),
+      description: description.trim(),
+      leadInvestigator: leadInvestigator.trim() || "Duty Investigator",
+      status: "active",
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setCases((prev) => [newCase, ...prev]);
+    void tryApiPost("/cases", { title: newCase.title, description: newCase.description });
+    return newCase;
+  };
+
+  const updateCaseStatus: AppStoreValue["updateCaseStatus"] = (caseId, status) => {
+    setCases((prev) => prev.map((c) => (c.id === caseId ? { ...c, status } : c)));
+    void apiFetch(`/cases/${caseId}`, { method: "PATCH", body: JSON.stringify({ status }) });
+  };
+
+  const deleteCase: AppStoreValue["deleteCase"] = (caseId) => {
+    setCases((prev) => prev.filter((c) => c.id !== caseId));
+    setEvidence((prev) => prev.filter((e) => e.caseId !== caseId));
+    setTimeline((prev) => prev.filter((t) => t.caseId !== caseId));
+    setFindings((prev) => prev.filter((f) => f.caseId !== caseId));
+    void apiFetch(`/cases/${caseId}`, { method: "DELETE" });
+  };
+
+  const uploadEvidence: AppStoreValue["uploadEvidence"] = ({ caseId, file, type }) => {
+    const sizeKb = Math.max(1, Math.round(file.size / 1024));
+    const isVideo = type === "video";
+    const newItem: EvidenceItem = {
+      id: `ev-${Date.now()}`,
+      caseId,
+      filename: file.name,
+      type,
+      sizeLabel: sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`,
+      status: isVideo ? "processing" : "completed",
+      extractedSummary: isVideo
+        ? "Queued for FFmpeg + YOLO + ByteTrack observation extraction."
+        : `Parsed ${file.name} (${sizeKb} KB) and indexed for Gemini grounded retrieval.`,
+      uploadedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+    };
+    setEvidence((prev) => [newItem, ...prev]);
+
+    const fd = new FormData();
+    fd.append("file", file);
+    if (isVideo) {
+      void apiFetch(`/cases/${caseId}/video/upload`, { method: "POST", body: fd });
+      window.setTimeout(() => {
+        setEvidence((prev) =>
+          prev.map((item) =>
+            item.id === newItem.id
+              ? { ...item, status: "completed", extractedSummary: `Processed ${file.name}.` }
+              : item
+          )
+        );
+      }, 2000);
+    } else {
+      fd.append("media_type", type);
+      void apiFetch(`/cases/${caseId}/evidence`, { method: "POST", body: fd });
+    }
+  };
+
+  const deleteEvidence: AppStoreValue["deleteEvidence"] = (evidenceId) => {
+    const target = evidence.find((e) => e.id === evidenceId);
+    setEvidence((prev) => prev.filter((e) => e.id !== evidenceId));
+    if (target) {
+      void apiFetch(`/cases/${target.caseId}/evidence/${evidenceId}`, { method: "DELETE" });
+    }
+  };
+
+  const addTimelineEvent: AppStoreValue["addTimelineEvent"] = (input) => {
+    const ev: TimelineEvent = {
+      id: `tl-${Date.now()}`,
+      caseId: input.caseId,
+      timestamp: input.timestamp.trim(),
+      title: input.title.trim(),
+      sourceRef: input.sourceRef.trim() || "Investigator Entry",
+      details: input.details.trim(),
+      verified: true,
+    };
+    setTimeline((prev) => [...prev, ev]);
+    void tryApiPost(`/cases/${input.caseId}/timeline`, {
+      event_time: ev.timestamp,
+      title: ev.title,
+      details: ev.details,
+      source_ref: ev.sourceRef,
+    });
+  };
+
+  const updateFindingStatus: AppStoreValue["updateFindingStatus"] = (
+    findingId,
+    decision,
+    note,
+    editedSummary
+  ) => {
+    const target = findings.find((f) => f.id === findingId);
+    setFindings((prev) =>
+      prev.map((f) =>
+        f.id === findingId
+          ? {
+              ...f,
+              status: decision,
+              editedSummary: editedSummary !== undefined ? editedSummary : f.editedSummary,
+              challengeNote: note !== undefined ? note : f.challengeNote,
+            }
+          : f
+      )
+    );
+    if (target) {
+      void tryApiPost(`/cases/${target.caseId}/ecl/challenges/${findingId}/review`, {
+        decision,
+        edited_summary: editedSummary ?? "",
+        note: note ?? "",
+      });
+    }
+  };
+
+  const sendQuery: AppStoreValue["sendQuery"] = async (caseId, question) => {
+    const trimmed = question.trim();
+    if (!trimmed) return;
+    setError(null);
+    setLoading(true);
+    const userMsg: ChatMessage = {
+      id: `msg-${Date.now()}`,
+      caseId,
+      role: "user",
+      content: trimmed,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    setMessages((prev) => [...prev, userMsg]);
+
+    const remote = await tryApiPost<{
+      answer: string;
+      answer_state?: "grounded" | "insufficient_information" | "outdated_context";
+      citations?: { id: string; label: string; location: string; excerpt: string }[];
+    }>(`/cases/${caseId}/query`, { question: trimmed });
+
+    const caseEv = evidence.filter((e) => e.caseId === caseId);
+    const tokens = trimmed
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length > 2);
+    const matchedEv = caseEv.filter((e) =>
+      tokens.some((t) => `${e.filename} ${e.extractedSummary}`.toLowerCase().includes(t))
+    );
+    const fallbackCitations = matchedEv.slice(0, 3).map((e) => ({
+      id: e.id,
+      label: e.filename,
+      location: e.type === "video" ? "02:14 - 02:19 UTC" : "page 1",
+      excerpt: e.extractedSummary,
+    }));
+
+    const answerState =
+      remote?.answer_state ??
+      (fallbackCitations.length > 0 ? "grounded" : "insufficient_information");
+    const fallbackAnswer =
+      remote?.answer ??
+      (fallbackCitations.length === 0
+        ? "Insufficient information in the selected case records to answer this question."
+        : `Based on ${fallbackCitations.length} retrieved source(s): ${fallbackCitations
+            .map((c) => `[${c.label} | ${c.location}] ${c.excerpt}`)
+            .join(" ")}`);
+
+    const assistantMsg: ChatMessage = {
+      id: `msg-${Date.now() + 1}`,
+      caseId,
+      role: "assistant",
+      content: fallbackAnswer,
+      answerState,
+      citations: remote?.citations ?? fallbackCitations,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    setMessages((prev) => [...prev, assistantMsg]);
+    setLoading(false);
+  };
+
+  const downloadPdfReport = async (caseId: string, caseCode: string): Promise<boolean> => {
+    const blob = await apiFetchBlob(`/cases/${caseId}/reports/pdf`);
+    if (!blob) {
+      setError("Connect and sign in to FastAPI backend to generate ReportLab PDF.");
+      return false;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${caseCode}-report.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return true;
+  };
+
+  const startFaceRedaction: AppStoreValue["startFaceRedaction"] = (evidenceId, blurStrength) => {
+    const ev = evidence.find((e) => e.id === evidenceId);
+    const job: RedactionJobItem = {
+      id: `red-${Date.now()}`,
+      evidenceId,
+      blurStrength,
+      status: "completed",
+      facesDetected: 1,
+      reviewStatus: "pending_review",
+    };
+    setRedactions((prev) => [job, ...prev]);
+    if (ev) {
+      void tryApiPost(`/cases/${ev.caseId}/video/${evidenceId}/redact`, {
+        blur_strength: blurStrength,
+      });
+    }
+  };
+
+  const reviewRedaction: AppStoreValue["reviewRedaction"] = (jobId, reviewStatus) => {
+    setRedactions((prev) =>
+      prev.map((r) => (r.id === jobId ? { ...r, reviewStatus } : r))
+    );
+  };
+
+  const addIdentityAnnotation: AppStoreValue["addIdentityAnnotation"] = (input) => {
+    const ev = evidence.find((e) => e.id === input.evidenceId);
+    const ann: HumanAnnotation = {
+      id: `ann-${Date.now()}`,
+      evidenceId: input.evidenceId,
+      reviewerName: authUser?.full_name ?? "Inspector R. Sharma",
+      identityLabel: input.identityLabel.trim(),
+      sourceReference: input.sourceReference.trim(),
+      timestampSec: input.timestampSec,
+      note: input.note.trim(),
+      verificationStatus: input.verificationStatus,
+    };
+    setAnnotations((prev) => [...prev, ann]);
+    if (ev) {
+      void tryApiPost(`/cases/${ev.caseId}/video/${input.evidenceId}/annotations`, {
+        identity_label: ann.identityLabel,
+        source_reference: ann.sourceReference,
+        timestamp_sec: ann.timestampSec,
+        note: ann.note,
+        verification_status: ann.verificationStatus,
+      });
+    }
+  };
+
+  const updateAnnotationStatus: AppStoreValue["updateAnnotationStatus"] = (
+    annotationId,
+    verificationStatus
+  ) => {
+    setAnnotations((prev) =>
+      prev.map((a) => (a.id === annotationId ? { ...a, verificationStatus } : a))
+    );
+  };
+
+  return (
+    <AppStoreContext.Provider
+      value={{
+        backendOnline,
+        authUser,
+        loading,
+        error,
+        clearError: () => setError(null),
+        refreshHealth,
+        loginDemo,
+        logout,
+        cases,
+        evidence,
+        timeline,
+        entities,
+        findings,
+        messages,
+        redactions,
+        annotations,
+        createCase,
+        updateCaseStatus,
+        deleteCase,
+        uploadEvidence,
+        deleteEvidence,
+        addTimelineEvent,
+        updateFindingStatus,
+        sendQuery,
+        downloadPdfReport,
+        startFaceRedaction,
+        reviewRedaction,
+        addIdentityAnnotation,
+        updateAnnotationStatus,
+      }}
+    >
+      {children}
+    </AppStoreContext.Provider>
+  );
+}
+
+export function useAppStore() {
+  const ctx = useContext(AppStoreContext);
+  if (!ctx) throw new Error("useAppStore must be used inside AppStoreProvider");
+  return ctx;
+}

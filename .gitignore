@@ -1,0 +1,40 @@
+# Environment
+.env
+.env.local
+
+# Database & Uploads (keep fictional evidence & local DBs out of git)
+*.db
+*.sqlite
+*.sqlite3
+uploads/*
+!uploads/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+build/
+.vite/
+
+# Models / Media artifacts
+*.pt
+*.onnx
+
+# Local agent tooling
+ponytail/
+.agents/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
