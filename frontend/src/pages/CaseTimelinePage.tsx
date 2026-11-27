@@ -11,6 +11,7 @@ export function CaseTimelinePage({ caseId }: { caseId: string }) {
   const { timeline, addTimelineEvent } = useAppStore();
   const events = timeline.filter((t) => t.caseId === caseId);
 
+  const [showAddForm, setShowAddForm] = useState(false);
   const [timestamp, setTimestamp] = useState("");
   const [title, setTitle] = useState("");
   const [sourceRef, setSourceRef] = useState("");
@@ -24,57 +25,66 @@ export function CaseTimelinePage({ caseId }: { caseId: string }) {
     setTitle("");
     setSourceRef("");
     setDetails("");
+    setShowAddForm(false);
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
-          Case Timeline
-        </h1>
-        <p className="mt-1 text-sm text-[#817C83]">
-          Chronological sequence of events combining uploaded records, AI-extracted observations, and manually verified entries.
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
+            Timeline
+          </h1>
+          <p className="mt-1 text-sm text-[#817C83]">
+            Chronological sequence of events combining uploaded records, AI-extracted observations, and manually verified entries.
+          </p>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => setShowAddForm((v) => !v)}>
+          <Plus className="h-4 w-4" />
+          {showAddForm ? "Hide Entry Form" : "Add Manual Event"}
+        </Button>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Add Manual Timeline Event</CardTitle>
-          <p className="text-xs text-[#817C83]">
-            Manually entered events are labeled separately from unverified AI-extracted events.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleAdd} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Input
-              required
-              placeholder="Date & time (e.g., 2026-11-17 02:25 UTC)"
-              value={timestamp}
-              onChange={(e) => setTimestamp(e.target.value)}
-            />
-            <Input
-              required
-              placeholder="Event title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <Input
-              placeholder="Evidence source (e.g., log row 21)"
-              value={sourceRef}
-              onChange={(e) => setSourceRef(e.target.value)}
-            />
-            <Input
-              placeholder="Event description"
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-            />
-            <Button type="submit">
-              <Plus className="h-4 w-4" />
-              Add Event
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      {showAddForm && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Add Manual Timeline Event</CardTitle>
+            <p className="text-xs text-[#817C83]">
+              Manually entered events are labeled separately from unverified AI-extracted events.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleAdd} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <Input
+                required
+                placeholder="Date & time (e.g., 2026-11-17 02:25 UTC)"
+                value={timestamp}
+                onChange={(e) => setTimestamp(e.target.value)}
+              />
+              <Input
+                required
+                placeholder="Event title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <Input
+                placeholder="Evidence source (e.g., log row 21)"
+                value={sourceRef}
+                onChange={(e) => setSourceRef(e.target.value)}
+              />
+              <Input
+                placeholder="Event description"
+                value={details}
+                onChange={(e) => setDetails(e.target.value)}
+              />
+              <Button type="submit">
+                <Plus className="h-4 w-4" />
+                Add Event
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       {events.length === 0 ? (
         <EmptyState

@@ -48,10 +48,10 @@ export function ReportsPage({ scopedCaseId }: { scopedCaseId?: string } = {}) {
       <div className="no-print flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
-            Reports
+            Case Reports
           </h1>
           <p className="mt-1 text-sm text-[#817C83]">
-            Review and export structured investigation briefs in PDF or Markdown format.
+            Generated {new Date().toISOString().slice(0, 16).replace("T", " ")} UTC · Analysis v{Math.max(1, caseEcl.length)} · Export in PDF or Markdown.
           </p>
         </div>
 

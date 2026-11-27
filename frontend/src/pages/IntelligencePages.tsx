@@ -22,7 +22,7 @@ function getCategoryMeta(cat: EntityItem["category"]) {
 }
 
 function IntelligenceWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
-  const { entities, evidence, timeline, findings } = useAppStore();
+  const { entities, evidence, timeline, findings, annotations } = useAppStore();
   const [category, setCategory] = useState<string>("all");
 
   const scopedEntities = entities.filter((e) => {
@@ -33,6 +33,15 @@ function IntelligenceWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
 
   const scopedVideos = evidence.filter(
     (e) => e.type === "video" && (scopedCaseId ? e.caseId === scopedCaseId : true)
+  );
+  const scopedVideoIds = new Set(scopedVideos.map((v) => v.id));
+  const verifiedAnnotations = annotations.filter(
+    (a) =>
+      a.verificationStatus === "Verified" &&
+      (scopedCaseId ? scopedVideoIds.has(a.evidenceId) : true)
+  );
+  const verifiedEvents = timeline.filter(
+    (t) => t.verified && (scopedCaseId ? t.caseId === scopedCaseId : true)
   );
 
   const scopedDates = timeline.filter((t) => (scopedCaseId ? t.caseId === scopedCaseId : true));
@@ -45,7 +54,7 @@ function IntelligenceWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
-            {scopedCaseId ? "Case Intelligence" : "Evidence Intelligence"}
+            Findings
           </h1>
           <p className="mt-1 text-sm text-[#817C83]">
             Key people, locations, dates, cross-document connections, and video summaries extracted from your records.
@@ -68,8 +77,49 @@ function IntelligenceWorkspace({ scopedCaseId }: { scopedCaseId?: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
+            <Sparkles className="h-4 w-4 text-[#4B315E]" />
+            Human-Verified Information vs. AI-Extracted Records
+          </CardTitle>
+          <p className="text-xs text-[#817C83]">
+            Verified investigator annotations and manual timeline entries are kept distinct from AI-extracted intelligence.
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-[#E5DED5] bg-[#E5EBE1]/50 p-4">
+            <p className="text-xs font-semibold text-[#3F513A]">
+              Human-Verified ({verifiedAnnotations.length + verifiedEvents.length})
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs text-[#34313A]">
+              {verifiedAnnotations.length === 0 && verifiedEvents.length === 0 ? (
+                <li className="text-[#817C83]">No human-verified entries yet.</li>
+              ) : (
+                <>
+                  {verifiedAnnotations.map((a) => (
+                    <li key={a.id}>• {a.identityLabel} ({a.sourceReference})</li>
+                  ))}
+                  {verifiedEvents.map((t) => (
+                    <li key={t.id}>• {t.timestamp} — {t.title} ({t.sourceRef})</li>
+                  ))}
+                </>
+              )}
+            </ul>
+          </div>
+          <div className="rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/60 p-4">
+            <p className="text-xs font-semibold text-[#4B315E]">
+              AI-Extracted ({scopedEntities.length} entities · {scopedDates.length} dates)
+            </p>
+            <p className="mt-2 text-xs text-[#817C83]">
+              Extracted automatically from uploaded documents, logs, and video frames; verify before treating as confirmed fact.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
             <Users className="h-4 w-4 text-[#4B315E]" />
-            Extracted Entities &amp; Important References
+            AI-Extracted Entities &amp; Important References
           </CardTitle>
           <p className="text-xs text-[#817C83]">
             Names, places, and tracked references identified across uploaded case files

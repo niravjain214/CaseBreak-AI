@@ -64,7 +64,7 @@ export function AssistantPage({ scopedCaseId }: { scopedCaseId?: string } = {}) 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
-            AI Assistant
+            Ask CaseBreak
           </h1>
           <p className="mt-1 text-sm text-[#817C83]">
             Ask questions about the uploaded evidence in your case. Every answer cites its source documents and highlights uncertainty.

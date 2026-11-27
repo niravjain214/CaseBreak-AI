@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, Calendar, FolderLock, Plus, Scale, Search, Trash2 } from "lucide-react";
+import { ArrowRight, Plus, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -57,7 +57,7 @@ export function CasesPage({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
-            Investigation Cases
+            My Cases
           </h1>
           <p className="mt-1 text-sm text-[#817C83]">
             Create a new case or open an existing workspace to manage evidence, timelines, and findings.
@@ -100,72 +100,79 @@ export function CasesPage({
           onAction={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filtered.map((c) => {
-            const evCount = evidence.filter((e) => e.caseId === c.id).length;
-            const eclCount = findings.filter(
-              (f) => f.caseId === c.id && f.status === "open"
-            ).length;
-            const st = formatCaseStatus(c.status);
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--cb-border)] bg-[var(--cb-surface-tint)] text-xs font-semibold uppercase tracking-wider text-[var(--cb-text-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Case ID</th>
+                  <th className="px-4 py-3">Title &amp; Lead</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Evidence</th>
+                  <th className="px-4 py-3">Pending Reviews</th>
+                  <th className="px-4 py-3">Last Updated</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--cb-border)]">
+                {filtered.map((c) => {
+                  const evCount = evidence.filter((e) => e.caseId === c.id).length;
+                  const eclCount = findings.filter(
+                    (f) => f.caseId === c.id && f.status === "open"
+                  ).length;
+                  const st = formatCaseStatus(c.status);
 
-            return (
-              <Card key={c.id} className="flex flex-col justify-between hover:border-[#D6CDC2]">
-                <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-md bg-[#E9E1EF] px-2.5 py-0.5 text-xs font-semibold text-[#4B315E]">
+                  return (
+                    <tr
+                      key={c.id}
+                      className="transition-colors hover:bg-[var(--cb-surface-tint)]/70"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className="rounded-md bg-[#E9E1EF] px-2 py-0.5 text-xs font-semibold text-[#4B315E]">
                           {c.code}
                         </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--cb-text)]">{c.title}</div>
+                        <div className="text-xs text-[var(--cb-text-muted)]">
+                          Lead: {c.leadInvestigator}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
                         <Badge variant={st.variant}>{st.label}</Badge>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget({ id: c.id, title: c.title })}
-                        aria-label={`Delete ${c.title}`}
-                        className="rounded-lg p-1.5 text-[#817C83] transition-colors hover:bg-[#F8ECE8] hover:text-[#8C4F3B]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <h2 className="text-base font-semibold text-[#34313A]">{c.title}</h2>
-                    <p className="line-clamp-2 text-sm text-[#817C83]">
-                      {c.description || "No summary provided yet."}
-                    </p>
-                  </div>
-
-                  <div className="space-y-3 border-t border-[#E5DED5] pt-3.5">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#817C83]">
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5" />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[var(--cb-text-muted)]">
+                        {evCount} item{evCount === 1 ? "" : "s"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[var(--cb-text-muted)]">
+                        {eclCount} open
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[var(--cb-text-muted)]">
                         {c.createdAt}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <FolderLock className="h-3.5 w-3.5" />
-                        {evCount} evidence
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Scale className="h-3.5 w-3.5" />
-                        {eclCount} needs review
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs text-[#817C83]">
-                        Lead: <strong className="font-medium text-[#34313A]">{c.leadInvestigator}</strong>
-                      </span>
-                      <Button size="sm" onClick={() => onOpenCase(c.id, "overview")}>
-                        Open Case
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button size="sm" onClick={() => onOpenCase(c.id, "overview")}>
+                            Open
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: c.id, title: c.title })}
+                            aria-label={`Delete ${c.title}`}
+                            className="rounded-lg p-1.5 text-[#817C83] transition-colors hover:bg-[#F8ECE8] hover:text-[#8C4F3B]"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
       <Dialog

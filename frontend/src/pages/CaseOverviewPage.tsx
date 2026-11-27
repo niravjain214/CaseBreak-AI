@@ -74,7 +74,7 @@ export function CaseOverviewPage({
             alt: "Case dossier placeholder",
             code: "FILE 01",
             title: "No Evidence Yet",
-            detail: "Upload files in Case Evidence",
+            detail: "Upload files in Evidence",
           },
         ];
 
@@ -86,8 +86,8 @@ export function CaseOverviewPage({
         : { background: "#23172d", tint: "#a882c4", paper: "#FFFEFC" };
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-2xl border border-[var(--cb-border)] shadow-[var(--cb-shadow)]">
+    <div className="space-y-5">
+      <section className="overflow-hidden rounded-xl border border-[var(--cb-border)] shadow-[var(--cb-shadow)]">
         <FrostedFolderLookbook
           key={caseItem.id}
           title={caseItem.code}
@@ -105,7 +105,7 @@ export function CaseOverviewPage({
         />
       </section>
 
-      <section className="rounded-2xl border border-[var(--cb-border)] bg-[var(--cb-surface)] p-6 shadow-[var(--cb-shadow)]">
+      <section className="rounded-xl border border-[var(--cb-border)] bg-[var(--cb-surface)] p-5 shadow-[var(--cb-shadow)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
