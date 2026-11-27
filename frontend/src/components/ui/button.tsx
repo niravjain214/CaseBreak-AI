@@ -10,10 +10,10 @@ const buttonVariants = cva(
         default:
           "bg-[var(--cb-primary)] text-[var(--cb-primary-fg)] hover:bg-[var(--cb-primary-hover)] shadow-sm",
         plum: "bg-[var(--cb-primary)] text-[var(--cb-primary-fg)] hover:bg-[var(--cb-primary-hover)] shadow-sm",
-        soft: "bg-[var(--cb-accent-bg)] text-[var(--cb-accent-fg)] hover:bg-[var(--cb-accent-strong)]",
+        soft: "bg-[var(--cb-accent-bg)] text-[var(--cb-accent-fg)] hover:bg-[#4B315E] hover:text-white",
         outline:
-          "border border-[var(--cb-border)] bg-[var(--cb-surface)] text-[var(--cb-text)] hover:bg-[var(--cb-surface-subtle)] hover:border-[var(--cb-border-strong)]",
-        ghost: "text-[var(--cb-text)] hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-accent-fg)]",
+          "border border-[var(--cb-border)] bg-[var(--cb-surface)] text-[var(--cb-text)] hover:bg-[#4B315E] hover:text-white hover:border-[#4B315E]",
+        ghost: "text-[var(--cb-text)] hover:bg-[#4B315E] hover:text-white",
         sage: "bg-[var(--cb-sage-bg)] text-[var(--cb-sage-fg)] border border-[var(--cb-sage-dot)]/35 hover:opacity-90",
         terracotta:
           "bg-[var(--cb-terra-solid)] text-[#FFFEFC] hover:bg-[var(--cb-terra-hover)]",

@@ -36,14 +36,14 @@ const NAV_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "cases", label: "Investigation Cases", icon: Briefcase },
-  { id: "vault", label: "Evidence Vault", icon: FolderLock },
-  { id: "intelligence", label: "Evidence Intelligence", icon: Sparkles },
-  { id: "ecl", label: "Evidence Challenge Loop", icon: Scale },
-  { id: "assistant", label: "AI Assistant", icon: Bot },
-  { id: "reports", label: "Reports", icon: FileBarChart2 },
-];
+    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "cases", label: "Investigation Cases", icon: Briefcase },
+    { id: "vault", label: "Evidence Vault", icon: FolderLock },
+    { id: "intelligence", label: "Evidence Intelligence", icon: Sparkles },
+    { id: "ecl", label: "Evidence Challenge Loop", icon: Scale },
+    { id: "assistant", label: "AI Assistant", icon: Bot },
+    { id: "reports", label: "Reports", icon: FileBarChart2 },
+  ];
 
 const CASE_TABS: { id: CaseTab; label: string }[] = [
   { id: "overview", label: "Case Overview" },
