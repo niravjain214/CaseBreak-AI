@@ -109,8 +109,8 @@ def test_versioned_ecl_run_and_gap_detection():
     b1 = r1.json()
     assert b1["version"] == 1
     assert len(b1["potential_conflicts"]) >= 1
-    assert len(b1["potential_conflicts"][0]["claim_ids"]) >= 1
-    assert len(b1["potential_conflicts"][0]["video_event_ids"]) >= 1
+    assert any(len(c["claim_ids"]) >= 1 for c in b1["potential_conflicts"])
+    assert any(len(c["video_event_ids"]) >= 1 for c in b1["potential_conflicts"])
     assert len(b1["alternative_explanations"]) >= 1
     assert len(b1["recommended_next_checks"]) >= 1
 

@@ -320,6 +320,19 @@ def process_video_evidence(
                         )
                     )
 
+                if not by_track and not zone_events:
+                    db.add(
+                        Event(
+                            case_id=ev.case_id,
+                            evidence_id=ev.id,
+                            event_time="0.0s",
+                            title=f"Video processed: {ev.filename}",
+                            details=seg.summary,
+                            source_ref=f"{ev.filename} · Segment",
+                            verified=False,
+                        )
+                    )
+
                 summary_json = deriv_base / f"{ev.id}_video.json"
                 summary_json.parent.mkdir(parents=True, exist_ok=True)
                 summary_json.write_text(

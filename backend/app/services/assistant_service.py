@@ -4,7 +4,6 @@ import json
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.models.entities import (
     AnalysisRun,
     AssistantSession,
@@ -17,6 +16,7 @@ from app.models.entities import (
     EvidenceGap,
     TrackObservation,
 )
+from app.services.ecl_engine import REASONING_GEMINI_MODELS, generate_gemini_text
 from app.services.evidence_service import validate_ai_references
 from app.services.seed import record_audit
 
@@ -204,25 +204,16 @@ def answer_case_question(
         )
     else:
         answer_state = "outdated_context" if case.context_outdated else "grounded"
-        answer = ""
-        if settings.gemini_api_key and not settings.gemini_api_key.startswith("your_"):
-            try:
-                from google import genai  # type: ignore
-
-                client = genai.Client(api_key=settings.gemini_api_key)
-                context_block = "\n".join(
-                    f"- [{c['label']} | {c['location']}]: {c['excerpt']}" for c in top_citations
-                )
-                prompt = (
-                    "Answer the investigator's question using ONLY the retrieved case sources below. "
-                    "Cite sources inline as [label | location]. If sources are insufficient, explicitly "
-                    "say so and NEVER invent facts.\n"
-                    f"Sources:\n{context_block}\n\nQuestion: {question}"
-                )
-                resp = client.models.generate_content(model=settings.gemini_model, contents=prompt)
-                answer = (resp.text or "").strip()
-            except Exception:
-                answer = ""
+        context_block = "\n".join(
+            f"- [{c['label']} | {c['location']}]: {c['excerpt']}" for c in top_citations
+        )
+        prompt = (
+            "Answer the investigator's question using ONLY the retrieved case sources below. "
+            "Cite sources inline as [label | location]. If sources are insufficient, explicitly "
+            "say so and NEVER invent facts.\n"
+            f"Sources:\n{context_block}\n\nQuestion: {question}"
+        )
+        answer = generate_gemini_text(prompt, models=REASONING_GEMINI_MODELS)
 
         if not answer:
             bullet_summary = "; ".join(
