@@ -56,7 +56,19 @@ async def upload_evidence(
     )
     db.add(item)
     db.flush()
-    index_text_page(db, case_id, item.id, saved["preview_text"])
+
+# Index every extracted page or logical section
+    for section in saved.get("extracted_sections", []):
+        section_text = section.get("text", "").strip()
+
+        if section_text:
+            index_text_page(
+                db=db,
+                case_id=case_id,
+                evidence_id=item.id,
+                text=section_text,
+                page_number=section.get("page_number", 1),
+            )
     record_audit(
         db,
         action="evidence_uploaded",
