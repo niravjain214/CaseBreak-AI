@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Clock, Plus } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, FileText, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,23 +27,28 @@ export function CaseTimelinePage({ caseId }: { caseId: string }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-[#0B1F33]">Case Timeline</h1>
-        <p className="text-sm text-slate-600">
-          Chronological reconstruction from documents, logs, and video observations.
+        <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
+          Case Timeline
+        </h1>
+        <p className="mt-1 text-sm text-[#817C83]">
+          Chronological sequence of events combining uploaded records, AI-extracted observations, and manually verified entries.
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Add Timeline Event</CardTitle>
+          <CardTitle className="text-base">Add Manual Timeline Event</CardTitle>
+          <p className="text-xs text-[#817C83]">
+            Manually entered events are labeled separately from unverified AI-extracted events.
+          </p>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleAdd} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Input
               required
-              placeholder="2026-11-17 02:25 UTC"
+              placeholder="Date & time (e.g., 2026-11-17 02:25 UTC)"
               value={timestamp}
               onChange={(e) => setTimestamp(e.target.value)}
             />
@@ -54,16 +59,16 @@ export function CaseTimelinePage({ caseId }: { caseId: string }) {
               onChange={(e) => setTitle(e.target.value)}
             />
             <Input
-              placeholder="Source ref (e.g., log row 21)"
+              placeholder="Evidence source (e.g., log row 21)"
               value={sourceRef}
               onChange={(e) => setSourceRef(e.target.value)}
             />
             <Input
-              placeholder="Short details"
+              placeholder="Event description"
               value={details}
               onChange={(e) => setDetails(e.target.value)}
             />
-            <Button type="submit" size="sm">
+            <Button type="submit">
               <Plus className="h-4 w-4" />
               Add Event
             </Button>
@@ -74,30 +79,66 @@ export function CaseTimelinePage({ caseId }: { caseId: string }) {
       {events.length === 0 ? (
         <EmptyState
           title="No timeline events yet"
-          description="Upload evidence or add a verified timeline event above."
+          description="Upload case documents or add a manual timeline event above to build your chronology."
         />
       ) : (
-        <div className="space-y-3">
-          {events.map((ev) => (
-            <Card key={ev.id}>
-              <CardContent className="p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-[#147D76]" />
-                    <span className="font-mono text-xs font-semibold text-[#147D76]">
-                      {ev.timestamp}
-                    </span>
-                    <span className="text-sm font-semibold text-[#0B1F33]">{ev.title}</span>
-                  </div>
-                  <Badge variant={ev.verified ? "teal" : "amber"}>
-                    {ev.verified ? "Verified" : "Unverified"}
-                  </Badge>
-                </div>
-                {ev.details && <p className="mt-1 text-sm text-slate-600">{ev.details}</p>}
-                <p className="mt-1 text-xs text-slate-400">Source: {ev.sourceRef}</p>
-              </CardContent>
-            </Card>
-          ))}
+        <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-2.5 before:top-3 before:w-0.5 before:bg-[#E5DED5]">
+          {events.map((ev) => {
+            const isManualOrVerified = ev.verified;
+            return (
+              <div key={ev.id} className="relative">
+                <span
+                  className={
+                    isManualOrVerified
+                      ? "absolute -left-6 top-5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#FFFEFC] bg-[#899B83]"
+                      : "absolute -left-6 top-5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#FFFEFC] bg-[#B97862]"
+                  }
+                />
+                <Card>
+                  <CardContent className="space-y-2.5 p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#E9E1EF] px-2.5 py-0.5 text-xs font-semibold text-[#4B315E]">
+                          <Clock className="h-3.5 w-3.5" />
+                          {ev.timestamp}
+                        </span>
+                        <h2 className="text-sm font-semibold text-[#34313A] sm:text-base">
+                          {ev.title}
+                        </h2>
+                      </div>
+                      {isManualOrVerified ? (
+                        <Badge variant="sage">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Manual / Verified
+                        </Badge>
+                      ) : (
+                        <Badge variant="terracotta">
+                          <AlertCircle className="h-3 w-3" />
+                          AI-Extracted · Unverified
+                        </Badge>
+                      )}
+                    </div>
+
+                    {ev.details && (
+                      <p className="text-sm text-[#34313A]/85">{ev.details}</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DED5] pt-2.5 text-xs text-[#817C83]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5 text-[#4B315E]" />
+                        Source reference: <strong className="font-medium text-[#34313A]">{ev.sourceRef}</strong>
+                      </span>
+                      {!isManualOrVerified && (
+                        <span className="text-[11px] text-[#8C4F3B]">
+                          Requires human verification before treating as confirmed fact
+                        </span>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

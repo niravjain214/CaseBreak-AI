@@ -30,13 +30,34 @@ import type {
   VerificationStatus,
 } from "@/types/casebreak";
 
+export type ThemeMode = "default" | "light" | "dark";
+
+const THEME_KEY = "casebreak_theme";
+const DEMO_SESSION_KEY = "casebreak_demo_session";
+const DEMO_USERNAME = "Dr.Mishra";
+const DEMO_PASSWORD = "@1234";
+
+function getInitialTheme(): ThemeMode {
+  const saved = window.localStorage.getItem(THEME_KEY);
+  if (saved === "default" || saved === "light" || saved === "dark") return saved;
+  return "default";
+}
+
+function getInitialSession(): boolean {
+  return window.localStorage.getItem(DEMO_SESSION_KEY) === DEMO_USERNAME;
+}
+
 interface AppStoreValue {
+  theme: ThemeMode;
+  setTheme: (theme: ThemeMode) => void;
+  isAuthenticated: boolean;
   backendOnline: boolean;
   authUser: AuthUser | null;
   loading: boolean;
   error: string | null;
   clearError: () => void;
   refreshHealth: () => Promise<void>;
+  login: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   loginDemo: () => Promise<boolean>;
   logout: () => void;
   cases: CaseItem[];
@@ -83,8 +104,19 @@ interface AppStoreValue {
 const AppStoreContext = createContext<AppStoreValue | null>(null);
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<ThemeMode>(getInitialTheme);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(getInitialSession);
   const [backendOnline, setBackendOnline] = useState(false);
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() =>
+    getInitialSession()
+      ? {
+          id: "demo-dr-mishra",
+          email: "demo@casebreak.local",
+          full_name: DEMO_USERNAME,
+          role: "investigator",
+        }
+      : null
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,7 +140,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     {
       id: "ann-1",
       evidenceId: "ev-3",
-      reviewerName: "Inspector R. Sharma",
+      reviewerName: "Dr.Mishra",
       identityLabel: "Contractor D. Verma (Badge #409)",
       sourceReference: "gate_access_ledger.csv · row 19 (02:11 UTC)",
       timestampSec: 15,
@@ -117,10 +149,22 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     },
   ]);
 
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
+
+  const setTheme = (nextTheme: ThemeMode) => {
+    setThemeState(nextTheme);
+  };
+
   const syncFromBackend = async () => {
     const me = await apiFetch<AuthUser>("/auth/me");
     if (!me) return;
-    setAuthUser(me);
+    setAuthUser({
+      ...me,
+      full_name: DEMO_USERNAME,
+    });
     const remoteCases = await apiFetch<
       { id: string; code: string; title: string; description: string; status: CaseStatus; created_at: string }[]
     >("/cases");
@@ -131,7 +175,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           code: c.code,
           title: c.title,
           description: c.description,
-          leadInvestigator: me.full_name,
+          leadInvestigator: DEMO_USERNAME,
           status: c.status,
           createdAt: c.created_at.slice(0, 10),
         }))
@@ -143,8 +187,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     const health = await fetchBackendHealth();
     const online = Boolean(health?.status === "ok");
     setBackendOnline(online);
-    if (online && getAuthToken()) {
-      await syncFromBackend();
+    if (online && getInitialSession()) {
+      if (getAuthToken()) {
+        await syncFromBackend();
+      } else {
+        const res = await tryApiPost<{ access_token: string; user: AuthUser }>("/auth/login", {
+          email: "demo@casebreak.local",
+          password: "DemoCasebreak2026!",
+        });
+        if (res) {
+          setAuthToken(res.access_token);
+          await syncFromBackend();
+        }
+      }
     }
   };
 
@@ -158,18 +213,50 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       password: "DemoCasebreak2026!",
     });
     if (!res) {
-      setError("Unable to reach FastAPI login endpoint.");
       return false;
     }
     setAuthToken(res.access_token);
-    setAuthUser(res.user);
+    setAuthUser({ ...res.user, full_name: DEMO_USERNAME });
     await syncFromBackend();
     return true;
   };
 
+  const login: AppStoreValue["login"] = async (username, password) => {
+    const trimmedUser = username.trim();
+    if (trimmedUser !== DEMO_USERNAME || password !== DEMO_PASSWORD) {
+      return {
+        ok: false,
+        error: "Incorrect username or password. Please verify your demo credentials and try again.",
+      };
+    }
+
+    window.localStorage.setItem(DEMO_SESSION_KEY, DEMO_USERNAME);
+    setIsAuthenticated(true);
+    setAuthUser({
+      id: "demo-dr-mishra",
+      email: "demo@casebreak.local",
+      full_name: DEMO_USERNAME,
+      role: "investigator",
+    });
+    setError(null);
+
+    const health = await fetchBackendHealth();
+    const online = Boolean(health?.status === "ok");
+    setBackendOnline(online);
+    if (online) {
+      await loginDemo();
+    }
+
+    return { ok: true };
+  };
+
   const logout = () => {
+    window.localStorage.removeItem(DEMO_SESSION_KEY);
     setAuthToken(null);
     setAuthUser(null);
+    setIsAuthenticated(false);
+    setError(null);
+    window.location.hash = "#/login";
   };
 
   const createCase: AppStoreValue["createCase"] = ({ title, description, leadInvestigator }) => {
@@ -178,7 +265,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       code: `CB-2026-${String(cases.length + 42).padStart(3, "0")}`,
       title: title.trim(),
       description: description.trim(),
-      leadInvestigator: leadInvestigator.trim() || "Duty Investigator",
+      leadInvestigator: leadInvestigator.trim() || authUser?.full_name || DEMO_USERNAME,
       status: "active",
       createdAt: new Date().toISOString().slice(0, 10),
     };
@@ -353,7 +440,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const downloadPdfReport = async (caseId: string, caseCode: string): Promise<boolean> => {
     const blob = await apiFetchBlob(`/cases/${caseId}/reports/pdf`);
     if (!blob) {
-      setError("Connect and sign in to FastAPI backend to generate ReportLab PDF.");
+      setError("Connect to the FastAPI backend to generate the ReportLab PDF.");
       return false;
     }
     const url = URL.createObjectURL(blob);
@@ -394,7 +481,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     const ann: HumanAnnotation = {
       id: `ann-${Date.now()}`,
       evidenceId: input.evidenceId,
-      reviewerName: authUser?.full_name ?? "Inspector R. Sharma",
+      reviewerName: authUser?.full_name ?? DEMO_USERNAME,
       identityLabel: input.identityLabel.trim(),
       sourceReference: input.sourceReference.trim(),
       timestampSec: input.timestampSec,
@@ -425,12 +512,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppStoreContext.Provider
       value={{
+        theme,
+        setTheme,
+        isAuthenticated,
         backendOnline,
         authUser,
         loading,
         error,
         clearError: () => setError(null),
         refreshHealth,
+        login,
         loginDemo,
         logout,
         cases,

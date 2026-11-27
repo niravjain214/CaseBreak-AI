@@ -10,6 +10,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { CaseEclPage, EclPage } from "@/pages/EclPages";
 import { CaseEvidencePage, EvidenceVaultPage } from "@/pages/EvidencePages";
 import { CaseIntelligencePage, EvidenceIntelligencePage } from "@/pages/IntelligencePages";
+import { LoginPage } from "@/pages/LoginPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 
 interface NavState {
@@ -43,7 +44,7 @@ function parseHash(): NavState {
 }
 
 function CasebreakRouter() {
-  const { cases } = useAppStore();
+  const { isAuthenticated, cases } = useAppStore();
   const [nav, setNav] = useState<NavState>(parseHash);
 
   useEffect(() => {
@@ -51,6 +52,17 @@ function CasebreakRouter() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useEffect(() => {
+    if (isAuthenticated && window.location.hash === "#/login") {
+      window.location.hash = "#/dashboard";
+      setNav({ route: "dashboard", caseId: null, caseTab: "overview" });
+    }
+  }, [isAuthenticated]);
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
 
   const navigateMain = (route: MainRoute) => {
     window.location.hash = `#/${route}`;

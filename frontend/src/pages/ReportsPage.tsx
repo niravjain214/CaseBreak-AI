@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, Printer } from "lucide-react";
+import { Download, FileText, Printer } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
@@ -8,7 +9,11 @@ import { useAppStore } from "@/lib/store";
 
 export function ReportsPage() {
   const { cases, evidence, timeline, findings, downloadPdfReport } = useAppStore();
-  const [caseId, setCaseId] = useState(cases[0]?.id ?? "");
+  const [selectedCaseId, setSelectedCaseId] = useState(cases[0]?.id ?? "");
+
+  const caseId = cases.some((c) => c.id === selectedCaseId)
+    ? selectedCaseId
+    : (cases[0]?.id ?? "");
 
   const selectedCase = cases.find((c) => c.id === caseId);
   const caseEv = evidence.filter((e) => e.caseId === caseId);
@@ -39,19 +44,22 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="no-print flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-[#0B1F33]">Reports</h1>
-          <p className="text-sm text-slate-600">
-            Generate and export structured investigation briefs.
+          <h1 className="text-xl font-bold tracking-tight text-[#4B315E] sm:text-2xl">
+            Reports
+          </h1>
+          <p className="mt-1 text-sm text-[#817C83]">
+            Review and export structured investigation briefs in PDF or Markdown format.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+
+        <div className="flex flex-wrap items-center gap-2.5">
           <Select
             value={caseId}
-            onChange={(e) => setCaseId(e.target.value)}
-            className="w-64"
+            onChange={(e) => setSelectedCaseId(e.target.value)}
+            className="w-full sm:w-64"
             aria-label="Select case for report"
           >
             {cases.map((c) => (
@@ -60,16 +68,21 @@ export function ReportsPage() {
               </option>
             ))}
           </Select>
-          <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!selectedCase}>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.print()}
+            disabled={!selectedCase}
+          >
             <Printer className="h-4 w-4" />
             Print
           </Button>
-          <Button size="sm" onClick={exportMarkdown} disabled={!selectedCase}>
-            <Download className="h-4 w-4" />
+          <Button variant="outline" size="sm" onClick={exportMarkdown} disabled={!selectedCase}>
+            <FileText className="h-4 w-4" />
             Export .md
           </Button>
           <Button
-            variant="navy"
             size="sm"
             onClick={() => selectedCase && void downloadPdfReport(selectedCase.id, selectedCase.code)}
             disabled={!selectedCase}
@@ -81,41 +94,114 @@ export function ReportsPage() {
       </div>
 
       {!selectedCase ? (
-        <EmptyState title="No case selected" description="Create a case to generate a report." />
+        <EmptyState
+          title="No case selected"
+          description="Create an investigation case first to preview and export a report."
+        />
       ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {selectedCase.code}: {selectedCase.title}
-            </CardTitle>
-            <p className="text-xs text-slate-500">
-              Lead: {selectedCase.leadInvestigator} · Created: {selectedCase.createdAt}
-            </p>
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b border-[#E5DED5] bg-[#F4F0E8]/65">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="plum">{selectedCase.code}</Badge>
+                  <Badge variant={selectedCase.status === "active" ? "sage" : "neutral"}>
+                    {selectedCase.status}
+                  </Badge>
+                </div>
+                <CardTitle className="text-lg sm:text-xl">{selectedCase.title}</CardTitle>
+                <p className="text-xs text-[#817C83]">
+                  Lead: {selectedCase.leadInvestigator} · Created {selectedCase.createdAt}
+                </p>
+              </div>
+              <img
+                src="/casebreak-lockup.png"
+                alt="CaseBreak AI"
+                className="h-9 w-auto object-contain"
+              />
+            </div>
           </CardHeader>
-          <CardContent className="space-y-4 text-sm text-[#0B1F33]">
-            <p className="text-slate-600">{selectedCase.description}</p>
-            <div>
-              <h4 className="font-semibold">Evidence Summary ({caseEv.length})</h4>
-              <ul className="mt-1 list-disc pl-5 text-xs text-slate-600 space-y-1">
-                {caseEv.map((e) => (
-                  <li key={e.id}>
-                    <span className="font-medium text-[#0B1F33]">{e.filename}:</span>{" "}
-                    {e.extractedSummary}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold">ECL Findings ({caseEcl.length})</h4>
-              <ul className="mt-1 list-disc pl-5 text-xs text-slate-600 space-y-1">
-                {caseEcl.map((f) => (
-                  <li key={f.id}>
-                    <span className="font-medium text-[#0B1F33]">[{f.status}] {f.title}:</span>{" "}
-                    {f.description}
-                  </li>
-                ))}
-              </ul>
-            </div>
+
+          <CardContent className="space-y-6 p-6 text-sm text-[#34313A]">
+            <section className="space-y-1.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#817C83]">
+                Case Summary
+              </h2>
+              <p className="leading-relaxed text-[#34313A]">
+                {selectedCase.description || "No summary provided."}
+              </p>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#817C83]">
+                Evidence Summary ({caseEv.length})
+              </h2>
+              {caseEv.length === 0 ? (
+                <p className="text-xs text-[#817C83]">No evidence files uploaded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {caseEv.map((e) => (
+                    <div
+                      key={e.id}
+                      className="rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/40 px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="font-semibold text-[#4B315E]">{e.filename}</span>{" "}
+                      <span className="text-[#817C83]">({e.type})</span> — {e.extractedSummary}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#817C83]">
+                Timeline Highlights ({caseTl.length})
+              </h2>
+              {caseTl.length === 0 ? (
+                <p className="text-xs text-[#817C83]">No timeline events recorded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {caseTl.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/40 px-3.5 py-2.5 text-xs"
+                    >
+                      <div>
+                        <span className="font-semibold text-[#4B315E]">{t.timestamp}</span> —{" "}
+                        <span className="font-medium text-[#34313A]">{t.title}</span>
+                      </div>
+                      <span className="text-[#817C83]">{t.sourceRef}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#817C83]">
+                Evidence Challenge Loop Findings ({caseEcl.length})
+              </h2>
+              {caseEcl.length === 0 ? (
+                <p className="text-xs text-[#817C83]">No findings recorded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {caseEcl.map((f) => (
+                    <div
+                      key={f.id}
+                      className="rounded-xl border border-[#E5DED5] bg-[#F4F0E8]/40 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={f.status === "Accept" ? "sage" : "terracotta"}>
+                          {f.status === "open" ? "Needs Review" : f.status}
+                        </Badge>
+                        <span className="font-semibold text-[#34313A]">{f.title}</span>
+                      </div>
+                      <p className="mt-1 text-[#817C83]">{f.description}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </CardContent>
         </Card>
       )}

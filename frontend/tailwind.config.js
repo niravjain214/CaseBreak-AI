@@ -5,21 +5,30 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+        sans: ['"DM Sans"', '"Inter"', "system-ui", "-apple-system", "sans-serif"],
       },
       colors: {
-        navy: {
-          950: "#0B1F33",
-          900: "#12304A",
+        plum: {
+          DEFAULT: "#4B315E",
+          hover: "#3E284E",
+          light: "#F0EAF3",
         },
-        teal: {
-          700: "#147D76",
-          100: "#DCEFEB",
+        ivory: "#F4F0E8",
+        lavender: "#E9E1EF",
+        sage: {
+          DEFAULT: "#899B83",
+          light: "#E5EBE1",
+          dark: "#42543D",
         },
-        amber: {
-          600: "#D49A32",
+        warmwhite: "#FFFEFC",
+        charcoal: "#34313A",
+        mutedgrey: "#817C83",
+        softborder: "#E5DED5",
+        terracotta: {
+          DEFAULT: "#B97862",
+          light: "#F8ECE8",
+          dark: "#8C4F3B",
         },
-        canvas: "#F7F9FC",
       },
     },
   },

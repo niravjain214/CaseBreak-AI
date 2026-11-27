@@ -8,7 +8,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-[#0B1F33] placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D76] disabled:opacity-50",
+      "flex h-10 w-full rounded-xl border border-[var(--cb-border)] bg-[var(--cb-surface)] px-3.5 py-2 text-sm text-[var(--cb-text)] placeholder:text-[var(--cb-text-muted)]/75 transition-colors focus-visible:outline-none focus-visible:border-[var(--cb-primary)] focus-visible:ring-2 focus-visible:ring-[var(--cb-primary)]/20 disabled:opacity-50",
       className
     )}
     {...props}
@@ -23,7 +23,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-[80px] w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F33] placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D76] disabled:opacity-50",
+      "flex min-h-[88px] w-full rounded-xl border border-[var(--cb-border)] bg-[var(--cb-surface)] px-3.5 py-2.5 text-sm text-[var(--cb-text)] placeholder:text-[var(--cb-text-muted)]/75 transition-colors focus-visible:outline-none focus-visible:border-[var(--cb-primary)] focus-visible:ring-2 focus-visible:ring-[var(--cb-primary)]/20 disabled:opacity-50",
       className
     )}
     {...props}
@@ -38,7 +38,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-[#0B1F33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D76] disabled:opacity-50",
+      "flex h-10 w-full rounded-xl border border-[var(--cb-border)] bg-[var(--cb-surface)] px-3 py-2 text-sm text-[var(--cb-text)] transition-colors focus-visible:outline-none focus-visible:border-[var(--cb-primary)] focus-visible:ring-2 focus-visible:ring-[var(--cb-primary)]/20 disabled:opacity-50",
       className
     )}
     {...props}
