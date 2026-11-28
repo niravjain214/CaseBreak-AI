@@ -13,9 +13,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { EmptyState } from "@/components/StatusStates";
 import { VideoStatusCard } from "@/components/VideoStatusCard";
+import {
+  FrostedFolderLookbook,
+  type FolderSheet,
+} from "@/components/ui/frosted-folder-lookbook";
 import { useAppStore } from "@/lib/store";
 import type { CaseTab } from "@/components/AppShell";
-import type { CaseItem, CaseStatus } from "@/types/casebreak";
+import type { CaseItem, CaseStatus, EvidenceItem } from "@/types/casebreak";
+
+const EVIDENCE_SHEET_IMAGES: Record<EvidenceItem["type"], string> = {
+  document:
+    "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=600&q=80",
+  tabular:
+    "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=600&q=80",
+  image:
+    "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=600&q=80",
+  video:
+    "https://images.unsplash.com/photo-1557597774-9d273605dfa9?auto=format&fit=crop&w=600&q=80",
+};
 
 function formatCaseStatus(status: CaseStatus) {
   if (status === "active") return { label: "Active", variant: "sage" as const };
@@ -36,7 +51,7 @@ export function CaseOverviewPage({
   caseItem: CaseItem;
   onSelectTab: (tab: CaseTab) => void;
 }) {
-  const { evidence, timeline, findings, updateCaseStatus } = useAppStore();
+  const { evidence, timeline, findings, updateCaseStatus, theme } = useAppStore();
   const caseEv = evidence.filter((e) => e.caseId === caseItem.id);
   const caseVideos = caseEv.filter((e) => e.type === "video");
   const caseTl = timeline.filter((t) => t.caseId === caseItem.id);
@@ -44,8 +59,52 @@ export function CaseOverviewPage({
   const openEcl = caseEcl.filter((f) => f.status === "open");
   const statusInfo = formatCaseStatus(caseItem.status);
 
+  const folderSheets: FolderSheet[] =
+    caseEv.length > 0
+      ? caseEv.slice(0, 4).map((item, idx) => ({
+          image: EVIDENCE_SHEET_IMAGES[item.type] ?? EVIDENCE_SHEET_IMAGES.document,
+          alt: `${item.filename} (${item.type})`,
+          code: `${item.type.toUpperCase()} 0${idx + 1}`,
+          title: item.filename,
+          detail: item.extractedSummary || `Status: ${item.status}`,
+        }))
+      : [
+          {
+            image: EVIDENCE_SHEET_IMAGES.document,
+            alt: "Case dossier placeholder",
+            code: "FILE 01",
+            title: "No Evidence Yet",
+            detail: "Upload files in Evidence",
+          },
+        ];
+
+  const folderTheme =
+    theme === "dark"
+      ? { background: "#141118", tint: "#9d7bb8", paper: "#f5f1eb" }
+      : theme === "light"
+        ? { background: "#2a1c36", tint: "#b794d4", paper: "#FFFEFC" }
+        : { background: "#23172d", tint: "#a882c4", paper: "#FFFEFC" };
+
   return (
     <div className="space-y-5">
+      <section className="overflow-hidden rounded-xl border border-[var(--cb-border)] shadow-[var(--cb-shadow)]">
+        <FrostedFolderLookbook
+          key={caseItem.id}
+          title={caseItem.code}
+          subtitle={caseItem.title}
+          line={`Lead: ${caseItem.leadInvestigator} · ${caseItem.createdAt}`}
+          footer={`${caseEv.length} Evidence · ${openEcl.length} Open ECL`}
+          wordmark="CASEBREAK"
+          sheets={folderSheets}
+          openLabel="Open case dossier"
+          closeLabel="Close case dossier"
+          tint={folderTheme.tint}
+          paper={folderTheme.paper}
+          background={folderTheme.background}
+          height="460px"
+        />
+      </section>
+
       <section className="rounded-xl border border-[var(--cb-border)] bg-[var(--cb-surface)] p-5 shadow-[var(--cb-shadow)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-2">

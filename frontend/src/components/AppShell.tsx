@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   ArrowLeft,
   Bell,
+  Bot,
   Briefcase,
   Clock,
   FileBarChart2,
@@ -42,14 +43,18 @@ const NAV_ITEMS: {
   { id: "cases", label: "My Cases", icon: Briefcase },
 ];
 
-const CASE_TABS: { id: CaseTab; label: string }[] = [
-  { id: "overview", label: "Case Summary" },
-  { id: "evidence", label: "Evidence" },
-  { id: "timeline", label: "Timeline" },
-  { id: "intelligence", label: "Findings" },
-  { id: "ecl", label: "Test a Theory" },
-  { id: "assistant", label: "Ask CaseBreak" },
-  { id: "reports", label: "Case Reports" },
+const CASE_TABS: {
+  id: CaseTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "overview", label: "Case Summary", icon: LayoutDashboard },
+  { id: "evidence", label: "Evidence", icon: FileText },
+  { id: "timeline", label: "Timeline", icon: Clock },
+  { id: "intelligence", label: "Findings", icon: Sparkles },
+  { id: "ecl", label: "Test a Theory", icon: Scale },
+  { id: "assistant", label: "Ask CaseBreak", icon: Bot },
+  { id: "reports", label: "Case Reports", icon: FileBarChart2 },
 ];
 
 export function AppShell({
@@ -125,8 +130,8 @@ export function AppShell({
                     className={cn(
                       "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
                       active
-                        ? "bg-[var(--cb-accent-bg)] text-[var(--cb-primary)]"
-                        : "text-[var(--cb-text-muted)] hover:bg-[var(--cb-surface-tint)] hover:text-[var(--cb-text)]"
+                        ? "bg-[#4B315E] text-white shadow-sm"
+                        : "text-[var(--cb-text-muted)] hover:bg-[#4B315E]/10 hover:text-[#4B315E]"
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -297,7 +302,6 @@ export function AppShell({
             </div>
           </div>
         )}
-
       </header>
 
       {activeCase && (
@@ -307,7 +311,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => onNavigate("cases")}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[var(--cb-primary)] hover:bg-[var(--cb-accent-bg)]"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[var(--cb-primary)] hover:bg-[#4B315E] hover:text-white"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 My Cases
@@ -336,8 +340,8 @@ export function AppShell({
                   className={cn(
                     "rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all sm:text-sm",
                     caseTab === tab.id
-                      ? "bg-[var(--cb-primary)] text-[var(--cb-primary-fg)] shadow-sm"
-                      : "text-[var(--cb-text-muted)] hover:bg-[var(--cb-accent-bg)] hover:text-[var(--cb-accent-fg)]"
+                      ? "bg-[#4B315E] text-white shadow-sm"
+                      : "text-[var(--cb-text-muted)] hover:bg-[#4B315E]/10 hover:text-[#4B315E]"
                   )}
                 >
                   {tab.label}
@@ -348,7 +352,7 @@ export function AppShell({
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-6 sm:pb-24">
         {error && (
           <div className="mb-4">
             <ErrorBanner message={error} onDismiss={clearError} />
@@ -356,6 +360,32 @@ export function AppShell({
         )}
         {children}
       </main>
+      <div className="sticky bottom-3 z-30 mt-auto px-4">
+        <Dock
+          items={
+            activeCase
+              ? [
+                  {
+                    icon: ArrowLeft,
+                    label: "My Cases",
+                    onClick: () => onNavigate("cases"),
+                  },
+                  ...CASE_TABS.map((tab) => ({
+                    icon: tab.icon,
+                    label: tab.label,
+                    active: caseTab === tab.id,
+                    onClick: () => onSelectCaseTab(tab.id),
+                  })),
+                ]
+              : NAV_ITEMS.map((item) => ({
+                  icon: item.icon,
+                  label: item.label,
+                  active: route === item.id,
+                  onClick: () => onNavigate(item.id),
+                }))
+          }
+        />
+      </div>
     </div>
   );
 }
