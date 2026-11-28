@@ -41,10 +41,10 @@ export function CasesPage({
     return matchesStatus && matchesQuery;
   });
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const created = createCase({ title, description, leadInvestigator: lead });
+    const created = await createCase({ title, description, leadInvestigator: lead });
     setTitle("");
     setLead("");
     setDescription("");

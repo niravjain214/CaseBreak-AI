@@ -10,6 +10,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { CaseEclPage } from "@/pages/EclPages";
 import { CaseEvidencePage } from "@/pages/EvidencePages";
 import { CaseIntelligencePage } from "@/pages/IntelligencePages";
+import { LandingPage } from "@/pages/LandingPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 
@@ -43,12 +44,21 @@ function parseHash(): NavState {
   return { route, caseId: null, caseTab: "overview" };
 }
 
+function isLandingHash(): boolean {
+  const raw = window.location.hash.replace(/^#\/?/, "").trim();
+  return raw === "" || raw === "landing" || raw === "home";
+}
+
 function CasebreakRouter() {
   const { isAuthenticated, cases } = useAppStore();
   const [nav, setNav] = useState<NavState>(parseHash);
+  const [showLanding, setShowLanding] = useState<boolean>(isLandingHash);
 
   useEffect(() => {
-    const onHash = () => setNav(parseHash());
+    const onHash = () => {
+      setShowLanding(isLandingHash());
+      setNav(parseHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -56,9 +66,19 @@ function CasebreakRouter() {
   useEffect(() => {
     if (isAuthenticated && window.location.hash === "#/login") {
       window.location.hash = "#/dashboard";
+      setShowLanding(false);
       setNav({ route: "dashboard", caseId: null, caseTab: "overview" });
     }
   }, [isAuthenticated]);
+
+  const openAppFromLanding = () => {
+    window.location.hash = isAuthenticated ? "#/dashboard" : "#/login";
+    setShowLanding(false);
+  };
+
+  if (showLanding) {
+    return <LandingPage onOpenApp={openAppFromLanding} />;
+  }
 
   if (!isAuthenticated) {
     return <LoginPage />;

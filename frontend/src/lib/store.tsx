@@ -49,6 +49,48 @@ function getInitialSession(): boolean {
   );
 }
 
+interface RemoteCase {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  status: CaseStatus;
+  created_at: string;
+}
+
+interface RemoteEvidence {
+  id: string;
+  case_id: string;
+  filename: string;
+  media_type: EvidenceType;
+  file_size_bytes: number;
+  status: EvidenceItem["status"];
+  extracted_summary: string;
+  created_at: string;
+}
+
+interface RemoteEclResponse {
+  challenges: {
+    id: string;
+    kind: ChallengeFinding["kind"];
+    severity: ChallengeFinding["severity"];
+    title: string;
+    description: string;
+    evidence_refs: string[];
+    status: ChallengeFinding["status"];
+    latest_review: {
+      decision: HumanDecision;
+      edited_summary: string;
+      note: string;
+    } | null;
+  }[];
+}
+
+function formatBytes(bytes: number): string {
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  return kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+}
+
 interface AppStoreValue {
   theme: ThemeMode;
   setTheme: (theme: ThemeMode) => void;
@@ -76,7 +118,7 @@ interface AppStoreValue {
   messages: ChatMessage[];
   redactions: RedactionJobItem[];
   annotations: HumanAnnotation[];
-  createCase: (input: { title: string; description: string; leadInvestigator: string }) => CaseItem;
+  createCase: (input: { title: string; description: string; leadInvestigator: string }) => Promise<CaseItem>;
   updateCaseStatus: (caseId: string, status: CaseStatus) => void;
   deleteCase: (caseId: string) => void;
   uploadEvidence: (input: { caseId: string; file: File; type: EvidenceType }) => void;
@@ -131,7 +173,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [cases, setCases] = useState<CaseItem[]>(INITIAL_CASES);
   const [evidence, setEvidence] = useState<EvidenceItem[]>(INITIAL_EVIDENCE);
   const [timeline, setTimeline] = useState<TimelineEvent[]>(INITIAL_TIMELINE);
-  const [entities] = useState<EntityItem[]>(INITIAL_ENTITIES);
+  const [entities, setEntities] = useState<EntityItem[]>(INITIAL_ENTITIES);
   const [findings, setFindings] = useState<ChallengeFinding[]>(INITIAL_FINDINGS);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [redactions, setRedactions] = useState<RedactionJobItem[]>([
@@ -169,26 +211,173 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const syncFromBackend = async () => {
     const me = await apiFetch<AuthUser>("/auth/me");
     if (!me) return;
-    setAuthUser({
-      ...me,
-      full_name: me.email === "demo@casebreak.local" ? DEMO_USERNAME : me.full_name,
-    });
-    const remoteCases = await apiFetch<
-      { id: string; code: string; title: string; description: string; status: CaseStatus; created_at: string }[]
-    >("/cases");
-    if (remoteCases && remoteCases.length > 0) {
-      setCases(
-        remoteCases.map((c) => ({
-          id: c.id,
-          code: c.code,
-          title: c.title,
-          description: c.description,
-          leadInvestigator: DEMO_USERNAME,
-          status: c.status,
-          createdAt: c.created_at.slice(0, 10),
-        }))
-      );
+    const displayName = me.email === "demo@casebreak.local" ? DEMO_USERNAME : me.full_name;
+    setAuthUser({ ...me, full_name: displayName });
+
+    const remoteCases = await apiFetch<RemoteCase[]>("/cases");
+    if (!remoteCases) return;
+
+    setCases(
+      remoteCases.map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        description: c.description,
+        leadInvestigator: displayName,
+        status: c.status,
+        createdAt: c.created_at.slice(0, 10),
+      }))
+    );
+
+    if (remoteCases.length === 0) {
+      setEvidence([]);
+      setTimeline([]);
+      setEntities([]);
+      setFindings([]);
+      setRedactions([]);
+      setAnnotations([]);
+      return;
     }
+
+    const perCase = await Promise.all(
+      remoteCases.map(async (c) => {
+        const [evList, vidSummary, tlList, intel, ecl] = await Promise.all([
+          apiFetch<RemoteEvidence[]>(`/cases/${c.id}/evidence`),
+          apiFetch<{
+            videos: {
+              id: string;
+              observations: { id: string; track_label: string; time_range: string; summary: string }[];
+            }[];
+          }>(`/cases/${c.id}/video/summary`),
+          apiFetch<
+            { id: string; event_time: string; title: string; details: string; source_ref: string; verified: boolean }[]
+          >(`/cases/${c.id}/timeline`),
+          apiFetch<{
+            entities: { id: string; name: string; category: EntityItem["category"]; mentions: number }[];
+          }>(`/cases/${c.id}/intelligence`),
+          apiFetch<RemoteEclResponse>(`/cases/${c.id}/ecl`),
+        ]);
+
+        const obsByVid = new Map(
+          (vidSummary?.videos ?? []).map((v) => [
+            v.id,
+            v.observations.map((o) => ({
+              id: o.id,
+              trackLabel: o.track_label,
+              timeRange: o.time_range,
+              confidence: 0.9,
+              summary: o.summary,
+            })),
+          ])
+        );
+
+        const mappedEvidence: EvidenceItem[] = (evList ?? []).map((e) => ({
+          id: e.id,
+          caseId: e.case_id,
+          filename: e.filename,
+          type: e.media_type,
+          sizeLabel: formatBytes(e.file_size_bytes),
+          status: e.status,
+          extractedSummary: e.extracted_summary,
+          uploadedAt: e.created_at.slice(0, 16).replace("T", " "),
+          videoObservations: obsByVid.get(e.id),
+        }));
+
+        const videoDetails = await Promise.all(
+          mappedEvidence
+            .filter((e) => e.type === "video")
+            .map(async (v) => {
+              const [redList, annList] = await Promise.all([
+                apiFetch<
+                  {
+                    id: string;
+                    evidence_id: string;
+                    blur_strength: number;
+                    status: RedactionJobItem["status"];
+                    faces_detected: number;
+                    review_status: RedactionJobItem["reviewStatus"];
+                  }[]
+                >(`/cases/${c.id}/video/${v.id}/redactions`),
+                apiFetch<
+                  {
+                    id: string;
+                    evidence_id: string;
+                    reviewer_name: string;
+                    identity_label: string;
+                    source_reference: string;
+                    timestamp_sec: number;
+                    note: string;
+                    verification_status: VerificationStatus;
+                  }[]
+                >(`/cases/${c.id}/video/${v.id}/annotations`),
+              ]);
+              return { redList: redList ?? [], annList: annList ?? [] };
+            })
+        );
+
+        return {
+          mappedEvidence,
+          mappedTimeline: (tlList ?? []).map((t) => ({
+            id: t.id,
+            caseId: c.id,
+            timestamp: t.event_time,
+            title: t.title,
+            sourceRef: t.source_ref,
+            details: t.details,
+            verified: t.verified,
+          })),
+          mappedEntities: (intel?.entities ?? []).map((ent) => ({
+            id: ent.id,
+            caseId: c.id,
+            name: ent.name,
+            category: ent.category,
+            mentions: ent.mentions,
+            sourceRef: c.code,
+          })),
+          mappedFindings: (ecl?.challenges ?? []).map((ch) => ({
+            id: ch.id,
+            caseId: c.id,
+            kind: ch.kind,
+            severity: ch.severity,
+            title: ch.title,
+            description: ch.description,
+            evidenceRefs: ch.evidence_refs,
+            status: ch.latest_review?.decision ?? ch.status,
+            editedSummary: ch.latest_review?.edited_summary || undefined,
+            challengeNote: ch.latest_review?.note || undefined,
+          })),
+          mappedRedactions: videoDetails.flatMap((d) =>
+            d.redList.map((r) => ({
+              id: r.id,
+              evidenceId: r.evidence_id,
+              blurStrength: r.blur_strength,
+              status: r.status,
+              facesDetected: r.faces_detected,
+              reviewStatus: r.review_status,
+            }))
+          ),
+          mappedAnnotations: videoDetails.flatMap((d) =>
+            d.annList.map((a) => ({
+              id: a.id,
+              evidenceId: a.evidence_id,
+              reviewerName: a.reviewer_name,
+              identityLabel: a.identity_label,
+              sourceReference: a.source_reference,
+              timestampSec: a.timestamp_sec,
+              note: a.note,
+              verificationStatus: a.verification_status,
+            }))
+          ),
+        };
+      })
+    );
+
+    setEvidence(perCase.flatMap((x) => x.mappedEvidence));
+    setTimeline(perCase.flatMap((x) => x.mappedTimeline));
+    setEntities(perCase.flatMap((x) => x.mappedEntities));
+    setFindings(perCase.flatMap((x) => x.mappedFindings));
+    setRedactions(perCase.flatMap((x) => x.mappedRedactions));
+    setAnnotations(perCase.flatMap((x) => x.mappedAnnotations));
   };
 
   const refreshHealth = async () => {
@@ -324,21 +513,41 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setAuthUser(null);
     setIsAuthenticated(false);
     setError(null);
+    setCases(INITIAL_CASES);
+    setEvidence(INITIAL_EVIDENCE);
+    setTimeline(INITIAL_TIMELINE);
+    setEntities(INITIAL_ENTITIES);
+    setFindings(INITIAL_FINDINGS);
     window.location.hash = "#/login";
   };
 
-  const createCase: AppStoreValue["createCase"] = ({ title, description, leadInvestigator }) => {
-    const newCase: CaseItem = {
-      id: `case-${Date.now()}`,
-      code: `CB-2026-${String(cases.length + 42).padStart(3, "0")}`,
-      title: title.trim(),
-      description: description.trim(),
-      leadInvestigator: leadInvestigator.trim() || authUser?.full_name || DEMO_USERNAME,
-      status: "active",
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
+  const createCase: AppStoreValue["createCase"] = async ({ title, description, leadInvestigator }) => {
+    const cleanTitle = title.trim();
+    const cleanDesc = description.trim();
+    const remote = await tryApiPost<RemoteCase>("/cases", {
+      title: cleanTitle,
+      description: cleanDesc,
+    });
+    const newCase: CaseItem = remote
+      ? {
+          id: remote.id,
+          code: remote.code,
+          title: remote.title,
+          description: remote.description,
+          leadInvestigator: authUser?.full_name ?? (leadInvestigator.trim() || DEMO_USERNAME),
+          status: remote.status,
+          createdAt: remote.created_at.slice(0, 10),
+        }
+      : {
+          id: `case-${Date.now()}`,
+          code: `CB-2026-${String(cases.length + 42).padStart(3, "0")}`,
+          title: cleanTitle,
+          description: cleanDesc,
+          leadInvestigator: leadInvestigator.trim() || authUser?.full_name || DEMO_USERNAME,
+          status: "active",
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
     setCases((prev) => [newCase, ...prev]);
-    void tryApiPost("/cases", { title: newCase.title, description: newCase.description });
     return newCase;
   };
 
@@ -358,12 +567,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const uploadEvidence: AppStoreValue["uploadEvidence"] = ({ caseId, file, type }) => {
     const sizeKb = Math.max(1, Math.round(file.size / 1024));
     const isVideo = type === "video";
+    const tempId = `ev-${Date.now()}`;
     const newItem: EvidenceItem = {
-      id: `ev-${Date.now()}`,
+      id: tempId,
       caseId,
       filename: file.name,
       type,
-      sizeLabel: sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`,
+      sizeLabel: formatBytes(file.size),
       status: isVideo ? "processing" : "completed",
       extractedSummary: isVideo
         ? "Queued for FFmpeg + YOLO + ByteTrack observation extraction."
@@ -375,11 +585,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     const fd = new FormData();
     fd.append("file", file);
     if (isVideo) {
-      void apiFetch(`/cases/${caseId}/video/upload`, { method: "POST", body: fd });
+      void apiFetch<{ evidence_id: string }>(`/cases/${caseId}/video/upload`, {
+        method: "POST",
+        body: fd,
+      }).then((res) => {
+        if (res?.evidence_id) {
+          setEvidence((prev) =>
+            prev.map((item) => (item.id === tempId ? { ...item, id: res.evidence_id } : item))
+          );
+        }
+      });
       window.setTimeout(() => {
         setEvidence((prev) =>
           prev.map((item) =>
-            item.id === newItem.id
+            item.id === tempId || item.filename === file.name
               ? { ...item, status: "completed", extractedSummary: `Processed ${file.name}.` }
               : item
           )
@@ -387,7 +606,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }, 2000);
     } else {
       fd.append("media_type", type);
-      void apiFetch(`/cases/${caseId}/evidence`, { method: "POST", body: fd });
+      void apiFetch<RemoteEvidence>(`/cases/${caseId}/evidence`, {
+        method: "POST",
+        body: fd,
+      }).then((res) => {
+        if (res) {
+          setEvidence((prev) =>
+            prev.map((item) =>
+              item.id === tempId
+                ? { ...item, id: res.id, status: res.status, extractedSummary: res.extracted_summary }
+                : item
+            )
+          );
+        }
+      });
     }
   };
 
@@ -400,8 +632,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addTimelineEvent: AppStoreValue["addTimelineEvent"] = (input) => {
+    const tempId = `tl-${Date.now()}`;
     const ev: TimelineEvent = {
-      id: `tl-${Date.now()}`,
+      id: tempId,
       caseId: input.caseId,
       timestamp: input.timestamp.trim(),
       title: input.title.trim(),
@@ -410,11 +643,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       verified: true,
     };
     setTimeline((prev) => [...prev, ev]);
-    void tryApiPost(`/cases/${input.caseId}/timeline`, {
+    void tryApiPost<{ id: string }>(`/cases/${input.caseId}/timeline`, {
       event_time: ev.timestamp,
       title: ev.title,
       details: ev.details,
       source_ref: ev.sourceRef,
+    }).then((res) => {
+      if (res?.id) {
+        setTimeline((prev) => prev.map((t) => (t.id === tempId ? { ...t, id: res.id } : t)));
+      }
     });
   };
 
@@ -522,8 +759,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const startFaceRedaction: AppStoreValue["startFaceRedaction"] = (evidenceId, blurStrength) => {
     const ev = evidence.find((e) => e.id === evidenceId);
+    const tempId = `red-${Date.now()}`;
     const job: RedactionJobItem = {
-      id: `red-${Date.now()}`,
+      id: tempId,
       evidenceId,
       blurStrength,
       status: "completed",
@@ -532,22 +770,34 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
     setRedactions((prev) => [job, ...prev]);
     if (ev) {
-      void tryApiPost(`/cases/${ev.caseId}/video/${evidenceId}/redact`, {
+      void tryApiPost<{ job_id: string }>(`/cases/${ev.caseId}/video/${evidenceId}/redact`, {
         blur_strength: blurStrength,
+      }).then((res) => {
+        if (res?.job_id) {
+          setRedactions((prev) => prev.map((r) => (r.id === tempId ? { ...r, id: res.job_id } : r)));
+        }
       });
     }
   };
 
   const reviewRedaction: AppStoreValue["reviewRedaction"] = (jobId, reviewStatus) => {
+    const job = redactions.find((r) => r.id === jobId);
+    const ev = job ? evidence.find((e) => e.id === job.evidenceId) : undefined;
     setRedactions((prev) =>
       prev.map((r) => (r.id === jobId ? { ...r, reviewStatus } : r))
     );
+    if (ev) {
+      void tryApiPost(`/cases/${ev.caseId}/video/redactions/${jobId}/review`, {
+        review_status: reviewStatus,
+      });
+    }
   };
 
   const addIdentityAnnotation: AppStoreValue["addIdentityAnnotation"] = (input) => {
     const ev = evidence.find((e) => e.id === input.evidenceId);
+    const tempId = `ann-${Date.now()}`;
     const ann: HumanAnnotation = {
-      id: `ann-${Date.now()}`,
+      id: tempId,
       evidenceId: input.evidenceId,
       reviewerName: authUser?.full_name ?? DEMO_USERNAME,
       identityLabel: input.identityLabel.trim(),
@@ -558,12 +808,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
     setAnnotations((prev) => [...prev, ann]);
     if (ev) {
-      void tryApiPost(`/cases/${ev.caseId}/video/${input.evidenceId}/annotations`, {
+      void tryApiPost<{ id: string }>(`/cases/${ev.caseId}/video/${input.evidenceId}/annotations`, {
         identity_label: ann.identityLabel,
         source_reference: ann.sourceReference,
         timestamp_sec: ann.timestampSec,
         note: ann.note,
         verification_status: ann.verificationStatus,
+      }).then((res) => {
+        if (res?.id) {
+          setAnnotations((prev) => prev.map((a) => (a.id === tempId ? { ...a, id: res.id } : a)));
+        }
       });
     }
   };
@@ -572,9 +826,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     annotationId,
     verificationStatus
   ) => {
+    const target = annotations.find((a) => a.id === annotationId);
+    const ev = target ? evidence.find((e) => e.id === target.evidenceId) : undefined;
     setAnnotations((prev) =>
       prev.map((a) => (a.id === annotationId ? { ...a, verificationStatus } : a))
     );
+    if (ev) {
+      void apiFetch(`/cases/${ev.caseId}/video/annotations/${annotationId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ verification_status: verificationStatus }),
+      });
+    }
   };
 
   return (
