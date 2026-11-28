@@ -1,9 +1,10 @@
+import re
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_case_access, require_roles
-from app.models.entities import Camera, Case, Evidence, User
+from app.models.entities import Camera, Case, Claim, Event, Evidence, User
 from app.schemas.api import CameraCreate, EvidenceOut
 from app.services.evidence_service import (
     ALLOWED_TYPES,
@@ -57,9 +58,10 @@ async def upload_evidence(
     db.add(item)
     db.flush()
 
-# Index every extracted page or logical section
+# Index every extracted page or logical section, plus claims & timestamped events
     for section in saved.get("extracted_sections", []):
         section_text = section.get("text", "").strip()
+        page_num = section.get("page_number", 1)
 
         if section_text:
             index_text_page(
@@ -67,8 +69,34 @@ async def upload_evidence(
                 case_id=case_id,
                 evidence_id=item.id,
                 text=section_text,
-                page_number=section.get("page_number", 1),
+                page_number=page_num,
             )
+            for line in section_text.splitlines():
+                clean_line = line.strip()
+                if len(clean_line) < 6 or clean_line.upper().startswith("CASEBREAK"):
+                    continue
+                db.add(
+                    Claim(
+                        case_id=case_id,
+                        evidence_id=item.id,
+                        statement=clean_line[:500],
+                        source_ref=f"{item.filename} · p.{page_num}",
+                        confidence=0.85,
+                    )
+                )
+                ts_match = re.search(r"\b(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\s*UTC)?|\d{2}:\d{2})\b", clean_line)
+                if ts_match:
+                    db.add(
+                        Event(
+                            case_id=case_id,
+                            evidence_id=item.id,
+                            event_time=ts_match.group(1),
+                            title=clean_line[:120],
+                            details=clean_line,
+                            source_ref=f"{item.filename} · p.{page_num}",
+                            verified=False,
+                        )
+                    )
     record_audit(
         db,
         action="evidence_uploaded",

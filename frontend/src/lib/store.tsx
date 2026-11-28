@@ -76,7 +76,11 @@ interface AppStoreValue {
   messages: ChatMessage[];
   redactions: RedactionJobItem[];
   annotations: HumanAnnotation[];
-  createCase: (input: { title: string; description: string; leadInvestigator: string }) => CaseItem;
+  createCase: (input: {
+    title: string;
+    description: string;
+    leadInvestigator: string;
+  }) => Promise<CaseItem>;
   updateCaseStatus: (caseId: string, status: CaseStatus) => void;
   deleteCase: (caseId: string) => void;
   uploadEvidence: (input: { caseId: string; file: File; type: EvidenceType }) => void;
@@ -327,18 +331,40 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     window.location.hash = "#/login";
   };
 
-  const createCase: AppStoreValue["createCase"] = ({ title, description, leadInvestigator }) => {
-    const newCase: CaseItem = {
-      id: `case-${Date.now()}`,
-      code: `CB-2026-${String(cases.length + 42).padStart(3, "0")}`,
-      title: title.trim(),
-      description: description.trim(),
-      leadInvestigator: leadInvestigator.trim() || authUser?.full_name || DEMO_USERNAME,
-      status: "active",
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
+  const createCase: AppStoreValue["createCase"] = async ({
+    title,
+    description,
+    leadInvestigator,
+  }) => {
+    const remote = await tryApiPost<{
+      id: string;
+      code: string;
+      title: string;
+      description: string;
+      status: CaseStatus;
+      created_at: string;
+    }>("/cases", { title: title.trim(), description: description.trim() });
+
+    const newCase: CaseItem = remote
+      ? {
+          id: remote.id,
+          code: remote.code,
+          title: remote.title,
+          description: remote.description,
+          leadInvestigator: leadInvestigator.trim() || authUser?.full_name || DEMO_USERNAME,
+          status: remote.status,
+          createdAt: remote.created_at.slice(0, 10),
+        }
+      : {
+          id: `case-${Date.now()}`,
+          code: `CB-2026-${String(cases.length + 42).padStart(3, "0")}`,
+          title: title.trim(),
+          description: description.trim(),
+          leadInvestigator: leadInvestigator.trim() || authUser?.full_name || DEMO_USERNAME,
+          status: "active",
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
     setCases((prev) => [newCase, ...prev]);
-    void tryApiPost("/cases", { title: newCase.title, description: newCase.description });
     return newCase;
   };
 
@@ -387,7 +413,33 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }, 2000);
     } else {
       fd.append("media_type", type);
-      void apiFetch(`/cases/${caseId}/evidence`, { method: "POST", body: fd });
+      void apiFetch(`/cases/${caseId}/evidence`, { method: "POST", body: fd }).then(async (res) => {
+        if (!res) return;
+        const remoteTl = await apiFetch<
+          {
+            id: string;
+            event_time: string;
+            title: string;
+            details: string;
+            source_ref: string;
+            verified: boolean;
+          }[]
+        >(`/cases/${caseId}/timeline`);
+        if (remoteTl) {
+          setTimeline((prev) => [
+            ...prev.filter((t) => t.caseId !== caseId),
+            ...remoteTl.map((t) => ({
+              id: t.id,
+              caseId,
+              timestamp: t.event_time,
+              title: t.title,
+              details: t.details,
+              sourceRef: t.source_ref,
+              verified: t.verified,
+            })),
+          ]);
+        }
+      });
     }
   };
 
