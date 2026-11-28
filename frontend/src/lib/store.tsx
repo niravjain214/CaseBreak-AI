@@ -25,6 +25,7 @@ import type {
   EvidenceType,
   HumanAnnotation,
   HumanDecision,
+  ProcessingStatus,
   RedactionJobItem,
   TimelineEvent,
   VerificationStatus,
@@ -135,7 +136,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [cases, setCases] = useState<CaseItem[]>(INITIAL_CASES);
   const [evidence, setEvidence] = useState<EvidenceItem[]>(INITIAL_EVIDENCE);
   const [timeline, setTimeline] = useState<TimelineEvent[]>(INITIAL_TIMELINE);
-  const [entities] = useState<EntityItem[]>(INITIAL_ENTITIES);
+  const [entities, setEntities] = useState<EntityItem[]>(INITIAL_ENTITIES);
   const [findings, setFindings] = useState<ChallengeFinding[]>(INITIAL_FINDINGS);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [redactions, setRedactions] = useState<RedactionJobItem[]>([
@@ -192,6 +193,113 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           createdAt: c.created_at.slice(0, 10),
         }))
       );
+
+      const perCase = await Promise.all(
+        remoteCases.map(async (c) => {
+          const [evRows, tlRows, intel, ecl] = await Promise.all([
+            apiFetch<
+              {
+                id: string;
+                case_id: string;
+                filename: string;
+                media_type: EvidenceType;
+                file_size_bytes: number;
+                status: ProcessingStatus;
+                extracted_summary: string;
+                created_at: string;
+              }[]
+            >(`/cases/${c.id}/evidence`),
+            apiFetch<
+              {
+                id: string;
+                event_time: string;
+                title: string;
+                details: string;
+                source_ref: string;
+                verified: boolean;
+              }[]
+            >(`/cases/${c.id}/timeline`),
+            apiFetch<{
+              entities: { id: string; name: string; category: EntityItem["category"]; mentions: number }[];
+            }>(`/cases/${c.id}/intelligence`),
+            apiFetch<{
+              challenges: {
+                id: string;
+                kind: ChallengeFinding["kind"];
+                severity: ChallengeFinding["severity"];
+                title: string;
+                description: string;
+                evidence_refs: string[];
+                status: HumanDecision;
+              }[];
+            }>(`/cases/${c.id}/ecl`),
+          ]);
+          return { caseId: c.id, evRows, tlRows, intel, ecl };
+        })
+      );
+
+      const allEv: EvidenceItem[] = [];
+      const allTl: TimelineEvent[] = [];
+      const allEnt: EntityItem[] = [];
+      const allFindings: ChallengeFinding[] = [];
+
+      for (const item of perCase) {
+        for (const e of item.evRows ?? []) {
+          const kb = Math.max(1, Math.round((e.file_size_bytes || 1024) / 1024));
+          allEv.push({
+            id: e.id,
+            caseId: e.case_id,
+            filename: e.filename,
+            type: (["document", "tabular", "image", "video"].includes(e.media_type)
+              ? e.media_type
+              : "document") as EvidenceType,
+            sizeLabel: kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`,
+            status: (["queued", "processing", "completed", "failed"].includes(e.status)
+              ? e.status
+              : "completed") as ProcessingStatus,
+            extractedSummary: e.extracted_summary,
+            uploadedAt: e.created_at.slice(0, 16).replace("T", " "),
+          });
+        }
+        for (const t of item.tlRows ?? []) {
+          allTl.push({
+            id: t.id,
+            caseId: item.caseId,
+            timestamp: t.event_time,
+            title: t.title,
+            details: t.details,
+            sourceRef: t.source_ref,
+            verified: t.verified,
+          });
+        }
+        for (const ent of item.intel?.entities ?? []) {
+          allEnt.push({
+            id: ent.id,
+            caseId: item.caseId,
+            name: ent.name,
+            category: ent.category,
+            mentions: ent.mentions,
+            sourceRef: "Case Records",
+          });
+        }
+        for (const f of item.ecl?.challenges ?? []) {
+          allFindings.push({
+            id: f.id,
+            caseId: item.caseId,
+            kind: f.kind,
+            severity: f.severity,
+            title: f.title,
+            description: f.description,
+            evidenceRefs: f.evidence_refs ?? [],
+            status: f.status,
+          });
+        }
+      }
+
+      setEvidence(allEv);
+      setTimeline(allTl);
+      setEntities(allEnt);
+      setFindings(allFindings);
     }
   };
 
