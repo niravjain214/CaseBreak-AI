@@ -206,11 +206,17 @@ export function LoginPage() {
             ) : (
               <button
                 type="button"
-                onClick={() =>
+                onClick={async () => {
+                  const cfg = await apiFetch<{ google_client_id?: string }>("/auth/config");
+                  if (cfg?.google_client_id) {
+                    setGoogleClientId(cfg.google_client_id);
+                    setErrorMsg("Google Sign-In loaded — click the Google button above.");
+                    return;
+                  }
                   setErrorMsg(
                     "Set VITE_GOOGLE_CLIENT_ID in frontend/.env.local (and GOOGLE_CLIENT_ID in .env) to enable live Google Sign-In."
-                  )
-                }
+                  );
+                }}
                 className="flex h-10 w-full items-center justify-center gap-2.5 rounded-lg border border-[#DADCE0] bg-white px-4 text-sm font-medium text-[#1F1F1F] shadow-sm transition-colors hover:bg-[#F8F9FA]"
               >
                 <GoogleMark />
