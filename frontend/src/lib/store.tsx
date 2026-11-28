@@ -44,7 +44,9 @@ function getInitialTheme(): ThemeMode {
 }
 
 function getInitialSession(): boolean {
-  return window.localStorage.getItem(DEMO_SESSION_KEY) === DEMO_USERNAME;
+  return (
+    window.localStorage.getItem(DEMO_SESSION_KEY) === DEMO_USERNAME || Boolean(getAuthToken())
+  );
 }
 
 interface AppStoreValue {
@@ -58,6 +60,12 @@ interface AppStoreValue {
   clearError: () => void;
   refreshHealth: () => Promise<void>;
   login: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  registerAccount: (
+    fullName: string,
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: (credential: string) => Promise<{ ok: boolean; error?: string }>;
   loginDemo: () => Promise<boolean>;
   logout: () => void;
   cases: CaseItem[];
@@ -163,7 +171,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     if (!me) return;
     setAuthUser({
       ...me,
-      full_name: DEMO_USERNAME,
+      full_name: me.email === "demo@casebreak.local" ? DEMO_USERNAME : me.full_name,
     });
     const remoteCases = await apiFetch<
       { id: string; code: string; title: string; description: string; status: CaseStatus; created_at: string }[]
@@ -223,30 +231,90 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const login: AppStoreValue["login"] = async (username, password) => {
     const trimmedUser = username.trim();
-    if (trimmedUser !== DEMO_USERNAME || password !== DEMO_PASSWORD) {
-      return {
-        ok: false,
-        error: "Incorrect username or password. Please verify your demo credentials and try again.",
-      };
+    if (trimmedUser === DEMO_USERNAME && password === DEMO_PASSWORD) {
+      window.localStorage.setItem(DEMO_SESSION_KEY, DEMO_USERNAME);
+      setIsAuthenticated(true);
+      setAuthUser({
+        id: "demo-dr-mishra",
+        email: "demo@casebreak.local",
+        full_name: DEMO_USERNAME,
+        role: "investigator",
+      });
+      setError(null);
+
+      const health = await fetchBackendHealth();
+      const online = Boolean(health?.status === "ok");
+      setBackendOnline(online);
+      if (online) {
+        await loginDemo();
+      }
+      return { ok: true };
     }
 
-    window.localStorage.setItem(DEMO_SESSION_KEY, DEMO_USERNAME);
-    setIsAuthenticated(true);
-    setAuthUser({
-      id: "demo-dr-mishra",
-      email: "demo@casebreak.local",
-      full_name: DEMO_USERNAME,
+    if (trimmedUser.includes("@")) {
+      const res = await tryApiPost<{ access_token: string; user: AuthUser }>("/auth/login", {
+        email: trimmedUser,
+        password,
+      });
+      if (res) {
+        setAuthToken(res.access_token);
+        setAuthUser(res.user);
+        setIsAuthenticated(true);
+        setBackendOnline(true);
+        setError(null);
+        await syncFromBackend();
+        return { ok: true };
+      }
+    }
+
+    return {
+      ok: false,
+      error: "Incorrect email/username or password. Please verify your credentials and try again.",
+    };
+  };
+
+  const registerAccount: AppStoreValue["registerAccount"] = async (
+    fullName,
+    email,
+    password
+  ) => {
+    const res = await tryApiPost<{ access_token: string; user: AuthUser }>("/auth/register", {
+      full_name: fullName.trim(),
+      email: email.trim(),
+      password,
       role: "investigator",
     });
-    setError(null);
-
-    const health = await fetchBackendHealth();
-    const online = Boolean(health?.status === "ok");
-    setBackendOnline(online);
-    if (online) {
-      await loginDemo();
+    if (!res) {
+      return {
+        ok: false,
+        error: "Unable to create account. Email may already be registered or backend is offline.",
+      };
     }
+    setAuthToken(res.access_token);
+    setAuthUser(res.user);
+    setIsAuthenticated(true);
+    setBackendOnline(true);
+    setError(null);
+    await syncFromBackend();
+    return { ok: true };
+  };
 
+  const loginWithGoogle: AppStoreValue["loginWithGoogle"] = async (credential) => {
+    const res = await tryApiPost<{ access_token: string; user: AuthUser }>("/auth/google", {
+      credential,
+    });
+    if (!res) {
+      return {
+        ok: false,
+        error: "Google sign-in failed. Ensure the backend is running and Google Client ID is valid.",
+      };
+    }
+    setAuthToken(res.access_token);
+    setAuthUser(res.user);
+    setIsAuthenticated(true);
+    setBackendOnline(true);
+    setError(null);
+    await syncFromBackend();
     return { ok: true };
   };
 
@@ -522,6 +590,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         clearError: () => setError(null),
         refreshHealth,
         login,
+        registerAccount,
+        loginWithGoogle,
         loginDemo,
         logout,
         cases,

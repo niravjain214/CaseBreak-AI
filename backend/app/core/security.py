@@ -43,10 +43,13 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(segment + padding)
 
 
-def create_access_token(subject: str, role: str) -> str:
+def create_access_token(subject: str, role: str, session_id: str | None = None) -> str:
     header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8"))
     exp = int(time.time()) + settings.access_token_expire_minutes * 60
-    payload = _b64url(json.dumps({"sub": subject, "role": role, "exp": exp}).encode("utf-8"))
+    claims: dict[str, Any] = {"sub": subject, "role": role, "exp": exp}
+    if session_id:
+        claims["sid"] = session_id
+    payload = _b64url(json.dumps(claims).encode("utf-8"))
     signing_input = f"{header}.{payload}".encode("ascii")
     sig = hmac.new(settings.secret_key.encode("utf-8"), signing_input, hashlib.sha256).digest()
     return f"{header}.{payload}.{_b64url(sig)}"
@@ -76,7 +79,7 @@ def get_current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ):
-    from app.models.entities import User
+    from app.models.entities import User, UserSession
 
     if creds is None or not creds.credentials:
         raise HTTPException(
@@ -87,6 +90,14 @@ def get_current_user(
     user = db.query(User).filter(User.id == payload.get("sub"), User.is_active.is_(True)).first()
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    sid = payload.get("sid")
+    if sid:
+        active = db.query(UserSession).filter(UserSession.user_id == user.id).first()
+        if active is not None and active.session_id != sid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session expired because this account signed in on another device",
+            )
     return user
 
 
